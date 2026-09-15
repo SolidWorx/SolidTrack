@@ -85,7 +85,7 @@ abstract class AbstractTimeEntryType extends AbstractType
                 [
                     'class' => Tag::class,
                     'choice_label' => static fn (Tag $tag): string => sprintf(
-                        '<span class="status-dot align-middle me-2" style="--swp-status-color: %s"></span>%s',
+                        '<span class="status-dot align-middle me-2" style="--tblr-status-color: %s"></span>%s',
                         htmlspecialchars($tag->getColor(), \ENT_QUOTES),
                         htmlspecialchars($tag->getName(), \ENT_QUOTES),
                     ),

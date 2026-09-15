@@ -31,7 +31,7 @@
                         {% set s = row.summary %}
                         <tr>
                             <td>
-                                <span class="status-dot align-middle me-2" style="--swp-status-color: {{ row.project.color }}" aria-hidden="true"></span>
+                                <span class="status-dot align-middle me-2" style="--tblr-status-color: {{ row.project.color }}" aria-hidden="true"></span>
                                 <a href="{{ path('app_project_show', {'id': row.project.id}) }}" class="text-reset">{{ row.project.name }}</a>
                             </td>
                             <td>{{ row.project.client }}</td>

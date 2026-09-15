@@ -50,7 +50,7 @@
                 <span class="badge bg-primary-lt st-tags-summary">
                     <span class="d-inline-flex align-items-center gap-1">
                         {% for tag in selected_tags %}
-                            <span class="status-dot" style="--swp-status-color: {{ tag.color }}"></span>
+                            <span class="status-dot" style="--tblr-status-color: {{ tag.color }}"></span>
                         {% endfor %}
                     </span>
                     <span class="st-tags-summary-text">{% for tag in selected_tags %}{{ tag.name }}{% if not loop.last %}, {% endif %}{% endfor %}</span>

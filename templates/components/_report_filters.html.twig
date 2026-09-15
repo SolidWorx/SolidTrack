@@ -41,7 +41,7 @@
                         <optgroup label="{{ clientName }}">
                             {% for project in projects %}
                                 {% set pid = project.id ~ '' %}
-                                {% set optionLabel = '<span class="status-dot align-middle me-2" style="--swp-status-color: ' ~ project.color ~ '"></span>' ~ project.name %}
+                                {% set optionLabel = '<span class="status-dot align-middle me-2" style="--tblr-status-color: ' ~ project.color ~ '"></span>' ~ project.name %}
                                 <option value="{{ pid }}" {{ projectId == pid ? 'selected' : '' }}>{{ optionLabel }}</option>
                             {% endfor %}
                         </optgroup>
@@ -77,7 +77,7 @@
                         {% set tid = tag.id ~ '' %}
                         {% set active = tid in tagIds %}
                         <label class="badge cursor-pointer {{ active ? 'text-white' : 'badge-outline' }}"
-                               style="{{ active ? 'background-color: ' ~ tag.color : '--swp-badge-color: ' ~ tag.color }}">
+                               style="{{ active ? 'background-color: ' ~ tag.color : '--tblr-badge-color: ' ~ tag.color }}">
                             <input type="checkbox"
                                    class="d-none"
                                    value="{{ tid }}"

@@ -1,11 +1,26 @@
-@import '@solidworx/platform/scss/platform';
+@use '@solidworx/platform/scss/platform';
 @import '@simonwep/pickr/dist/themes/nano.min.css';
 
-// Tabler's custom properties are prefixed `--swp-`, not the upstream `--tblr-`,
-// because the platform sets `$prefix: 'swp-'` before importing it. Use
-// `#{$prefix}` here so this file survives a change to that setting; templates
-// that pass a per-record colour into a component spell it out (`--swp-status-color`
-// on `.status-dot`, `--swp-badge-color` on `.badge`).
+// Brand tokens. Tabler 1.5 configures Sass through `@use ... with ()`, so a variable
+// assigned before the platform stylesheet no longer reaches it — the old
+// `assets/scss/_variables.scss` prepend hook is gone. Tabler's own custom properties
+// are the supported override point, and an application's tokens *are* Tabler's tokens
+// (see the platform's docs/frontend/customization.md); there is no `--swp-` namespace.
+//
+// `-lt`, `-darken` and `-fg` derive from these at runtime via `color-mix()`, so they
+// follow automatically. `-rgb` and `-text-emphasis` were baked from the Sass variable
+// and have to be restated; the emphasis formula is Bootstrap's (40% ink on black in
+// light mode, 60% ink on white in dark mode).
+:root {
+    --tblr-primary: #4f46e5;
+    --tblr-primary-rgb: 79, 70, 229;
+    --tblr-warning: #f59e0b;
+    --tblr-warning-rgb: 245, 158, 11;
+    --tblr-warning-text-emphasis: light-dark(
+        color-mix(in srgb, var(--tblr-warning) 40%, #000),
+        color-mix(in srgb, var(--tblr-warning) 60%, #fff)
+    );
+}
 
 // Tabler has `.font-monospace` but no tabular-figures utility, and duration
 // columns jitter without one.
@@ -22,9 +37,9 @@
     display: flex;
     align-items: stretch;
     min-height: 4.25rem;
-    background: var(--#{$prefix}bg-surface);
-    border: var(--#{$prefix}border-width) solid var(--#{$prefix}border-color);
-    border-radius: var(--#{$prefix}border-radius-lg);
+    background: var(--tblr-bg-surface);
+    border: var(--tblr-border-width) solid var(--tblr-border-color);
+    border-radius: var(--tblr-border-radius-lg);
 
     // TomSelect renders its dropdown as an absolutely-positioned sibling inside
     // the cell; lift it above neighbouring dashboard cards.
@@ -57,30 +72,30 @@
         align-items: center;
         padding: 0 0.875rem;
         margin-bottom: 0;
-        font-weight: var(--#{$prefix}font-weight-medium);
-        color: var(--#{$prefix}secondary);
+        font-weight: var(--tblr-font-weight-medium);
+        color: var(--tblr-secondary);
         white-space: nowrap;
         cursor: pointer;
-        border-left: var(--#{$prefix}border-width) solid var(--#{$prefix}border-color);
+        border-left: var(--tblr-border-width) solid var(--tblr-border-color);
         transition: background 150ms, color 150ms;
 
         &:hover {
-            color: var(--#{$prefix}body-color);
-            background: var(--#{$prefix}bg-surface-secondary);
+            color: var(--tblr-body-color);
+            background: var(--tblr-bg-surface-secondary);
         }
 
         .icon {
-            color: var(--#{$prefix}secondary);
+            color: var(--tblr-secondary);
         }
 
         &:hover .icon {
-            color: var(--#{$prefix}body-color);
+            color: var(--tblr-body-color);
         }
 
         &.project {
             min-width: 11rem;
             max-width: 13.75rem;
-            color: var(--#{$prefix}primary);
+            color: var(--tblr-primary);
 
             select,
             .ts-wrapper {
@@ -94,15 +109,15 @@
             .ts-wrapper.single .ts-control {
                 min-height: auto;
                 padding: 0;
-                font-weight: var(--#{$prefix}font-weight-bold);
-                color: var(--#{$prefix}primary);
+                font-weight: var(--tblr-font-weight-bold);
+                color: var(--tblr-primary);
                 background: transparent;
                 border: 0;
                 box-shadow: none;
             }
 
             .ts-wrapper .ts-control input::placeholder {
-                color: var(--#{$prefix}primary);
+                color: var(--tblr-primary);
                 opacity: 1;
             }
         }
@@ -157,14 +172,14 @@
                     .option.selected {
                         position: relative;
                         padding-right: 1.75rem;
-                        color: var(--#{$prefix}primary);
-                        background: var(--#{$prefix}primary-lt);
+                        color: var(--tblr-primary);
+                        background: var(--tblr-primary-lt);
 
                         &::after {
                             position: absolute;
                             top: 50%;
                             right: 0.625rem;
-                            font-weight: var(--#{$prefix}font-weight-bold);
+                            font-weight: var(--tblr-font-weight-bold);
                             content: '✓';
                             transform: translateY(-50%);
                         }
@@ -183,9 +198,9 @@
             justify-content: center;
             min-width: 0;
             padding: 0 0.75rem;
-            font-family: var(--#{$prefix}font-monospace);
+            font-family: var(--tblr-font-monospace);
             font-size: 0.9375rem;
-            font-weight: var(--#{$prefix}font-weight-bold);
+            font-weight: var(--tblr-font-weight-bold);
         }
     }
 
@@ -207,7 +222,7 @@
         align-items: center;
         padding: 0 1.25rem;
         font-size: 1.375rem;
-        border-left: var(--#{$prefix}border-width) solid var(--#{$prefix}border-color);
+        border-left: var(--tblr-border-width) solid var(--tblr-border-color);
     }
 }
 
@@ -220,11 +235,11 @@
 @keyframes st-pulse {
     0%,
     100% {
-        box-shadow: 0 0 0 4px rgba(var(--#{$prefix}danger-rgb), 0.15);
+        box-shadow: 0 0 0 4px rgba(var(--tblr-danger-rgb), 0.15);
     }
 
     50% {
-        box-shadow: 0 0 0 7px rgba(var(--#{$prefix}danger-rgb), 0.05);
+        box-shadow: 0 0 0 7px rgba(var(--tblr-danger-rgb), 0.05);
     }
 }
 
@@ -236,7 +251,7 @@
 
     .st-inline-edit-pencil {
         flex-shrink: 0;
-        color: var(--#{$prefix}secondary);
+        color: var(--tblr-secondary);
         opacity: 0;
         transition: opacity 120ms;
     }

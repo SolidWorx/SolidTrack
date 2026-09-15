@@ -25,7 +25,7 @@
                                 <div class="d-flex align-items-center flex-wrap gap-2 mt-1">
                                     {% if tracker.project is not empty %}
                                         <span class="d-inline-flex align-items-center gap-1">
-                                            <span class="status-dot" style="--swp-status-color: {{ tracker.project.color }}"></span>
+                                            <span class="status-dot" style="--tblr-status-color: {{ tracker.project.color }}"></span>
                                             <span>{{ tracker.project.name }}</span>
                                             {% if tracker.project.client %}
                                                 <span class="text-secondary">· {{ tracker.project.client }}</span>
