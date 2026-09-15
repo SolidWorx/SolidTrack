@@ -35,9 +35,9 @@ final class Version20240731150036 extends AbstractMigration
         $table->addColumn('date_start', Types::DATETIME_IMMUTABLE);
         $table->addColumn('date_end', Types::DATETIME_IMMUTABLE, ['notnull' => false]);
         $table->addColumn('billable', Types::BOOLEAN);
-        $table->addColumn('description', Types::STRING);
-        $table->addColumn('status', Types::STRING);
-        $table->addColumn('entry_type', Types::STRING);
+        $table->addColumn('description', Types::STRING, ['length' => 255]);
+        $table->addColumn('status', Types::STRING, ['length' => 255]);
+        $table->addColumn('entry_type', Types::STRING, ['length' => 255]);
         $table->setPrimaryKey(['id']);
         $table->addForeignKeyConstraint(Project::TABLE_NAME, ['project_id'], ['id']);
     }

@@ -24,6 +24,8 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
@@ -36,12 +38,14 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: TimeEntryRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
 #[ApiResource]
-class TimeEntry implements Stringable
+class TimeEntry implements Stringable, TenantAwareInterface
 {
-    public const TABLE_NAME = 'time_entries';
+    use TenantAwareTrait;
+
+    public const string TABLE_NAME = 'time_entries';
 
     #[ORM\Id]
-    #[ORM\Column(type: UlidType::NAME, unique: true)]
+    #[ORM\Column(type: UlidType::NAME)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
     private Ulid $id;

@@ -32,7 +32,7 @@ final class Version20240729173616 extends AbstractMigration
         $users->addColumn('id', UlidType::NAME);
         $users->addColumn('email', Types::STRING, ['length' => 180]);
         $users->addColumn('roles', Types::JSON);
-        $users->addColumn('password', Types::STRING);
+        $users->addColumn('password', Types::STRING, ['length' => 255]);
         $users->setPrimaryKey(['id']);
         $users->addUniqueIndex(['email'], 'UNIQ_IDENTIFIER_EMAIL');
 

@@ -18,25 +18,30 @@ use App\Repository\ClientRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 use Symfony\Component\Uid\Ulid;
 
 #[ORM\Entity(repositoryClass: ClientRepository::class)]
-#[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\UniqueConstraint(columns: ['name'])]
+#[ORM\Table(name: Client::TABLE_NAME)]
 #[ApiResource]
-class Client implements Stringable
+class Client implements Stringable, TenantAwareInterface
 {
-    public const TABLE_NAME = 'clients';
+    use TenantAwareTrait;
+
+    public const string TABLE_NAME = 'clients';
 
     #[ORM\Id]
-    #[ORM\Column(type: UlidType::NAME, unique: true)]
+    #[ORM\Column(type: UlidType::NAME)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
     private Ulid $id;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column()]
     private ?string $name = null;
 
     #[ORM\Column(length: 3, nullable: true)]

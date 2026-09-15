@@ -18,6 +18,8 @@ use App\Repository\ProjectRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
@@ -26,15 +28,18 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ProjectRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\UniqueConstraint(columns: ['client_id', 'name'])]
 #[ApiResource]
-class Project implements Stringable
+class Project implements Stringable, TenantAwareInterface
 {
-    public const TABLE_NAME = 'projects';
+    use TenantAwareTrait;
 
-    public const DEFAULT_COLOR = '#206bc4';
+    public const string TABLE_NAME = 'projects';
+
+    public const string DEFAULT_COLOR = '#206bc4';
 
     #[ORM\Id]
-    #[ORM\Column(type: UlidType::NAME, unique: true)]
+    #[ORM\Column(type: UlidType::NAME)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
     private Ulid $id;
