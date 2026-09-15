@@ -23,11 +23,13 @@ use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Uid\Ulid;
 
 #[ORM\Entity(repositoryClass: ClientRepository::class)]
 #[ORM\UniqueConstraint(columns: ['name'])]
 #[ORM\Table(name: Client::TABLE_NAME)]
+#[UniqueEntity(fields: ['name'], message: 'A client with this name already exists.')]
 #[ApiResource]
 class Client implements Stringable, TenantAwareInterface
 {

@@ -15,3 +15,6 @@ home:
     defaults:
         route: dashboard
         permanent: false
+
+_platform:
+    resource: '@SolidWorxPlatformBundle/Resources/config/routing.php'

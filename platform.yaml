@@ -21,3 +21,5 @@ ui:
   icon_pack: tabler
   templates:
     login: '@Ui/Security/login.html.twig'
+    tenant:
+      onboarding: 'layouts/tenant/onboarding.html.twig'

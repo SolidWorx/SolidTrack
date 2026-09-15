@@ -31,7 +31,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\HasLifecycleCallbacks]
 #[ORM\UniqueConstraint(columns: ['name'])]
 #[ApiResource]
-#[UniqueEntity(fields: ['slug'], message: 'A tag with this name already exists.', errorPath: 'name')]
+#[UniqueEntity(fields: ['name'], message: 'A tag with this name already exists.')]
 class Tag implements Stringable, TenantAwareInterface
 {
     use TenantAwareTrait;
