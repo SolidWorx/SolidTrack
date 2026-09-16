@@ -5,7 +5,7 @@ platform:
 
   security:
     two_factor:
-      enabled: false
+      enabled: true
 
   doctrine:
     types:
