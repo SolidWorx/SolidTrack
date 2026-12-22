@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Repository\TagRepository;
 use Doctrine\ORM\Mapping as ORM;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
@@ -30,7 +29,6 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\HasLifecycleCallbacks]
 #[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
-#[ApiResource]
 #[UniqueEntity(fields: ['name'], message: 'A tag with this name already exists.')]
 class Tag implements Stringable, TenantAwareInterface
 {
