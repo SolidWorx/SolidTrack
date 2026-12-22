@@ -13,12 +13,10 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
-use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
@@ -41,6 +39,7 @@ final class UserActivity extends AbstractController
 
     public function __construct(
         private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly TimerService $timerService,
         private readonly TranslatorInterface $translator,
         private readonly ClockInterface $clock,
     ) {
@@ -118,33 +117,17 @@ final class UserActivity extends AbstractController
     {
         $this->assertOwnedByCurrentUser($entry);
 
-        $user = $this->currentUser();
-        $now = CarbonImmutable::instance($this->clock->now());
-
-        $running = $this->timeEntryRepository->findActiveTrackersForUser($user);
-        if ($running instanceof TimeEntry) {
-            $running
-                ->setDateEnd($now)
-                ->setStatus(TimeEntryStatus::COMPLETED);
-
-            $this->timeEntryRepository->save($running);
-        }
-
         $resumed = new TimeEntry();
         $resumed
-            ->setUser($user)
             ->setProject($entry->getProject())
             ->setDescription($entry->getDescription())
-            ->setBillable($entry->isBillable())
-            ->setDateStart($now)
-            ->setStatus(TimeEntryStatus::TRACKING)
-            ->setEntryType(TimeEntryType::TRACKING);
+            ->setBillable($entry->isBillable());
 
         foreach ($entry->getTags() as $tag) {
             $resumed->addTag($tag);
         }
 
-        $this->timeEntryRepository->save($resumed);
+        $running = $this->timerService->start($resumed, $this->currentUser(), $this->clock->now());
 
         // Rendered by the layout's flash block as a Tabler alert, which is what
         // announces the state change to screen readers after the redirect.

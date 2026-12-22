@@ -13,10 +13,10 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Form\TimeTrackerType;
 use App\Repository\TimeEntryRepository;
 use Carbon\CarbonImmutable;
@@ -54,6 +54,7 @@ final class TimeTracker extends AbstractController
 
     public function __construct(
         private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly TimerService $timerService,
         private readonly ClockInterface $clock,
         private readonly Security $security,
     ) {
@@ -102,14 +103,7 @@ final class TimeTracker extends AbstractController
         /** @var TimeEntry $entry */
         $entry = $this->getForm()
             ->getData();
-        $entry
-            ->setDateStart(CarbonImmutable::instance($this->clock->now()))
-            ->setStatus(TimeEntryStatus::TRACKING)
-            ->setEntryType(TimeEntryType::TRACKING)
-            ->setUser($this->currentUser())
-        ;
-
-        $this->timeEntryRepository->save($entry);
+        $this->timerService->start($entry, $this->currentUser(), $this->clock->now());
         $this->entry = $entry;
     }
 

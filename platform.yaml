@@ -16,6 +16,8 @@ platform:
 
   multi_tenancy:
     enabled: true
+    tenant_column:
+      nullable: false
 
 ui:
   icon_pack: tabler
