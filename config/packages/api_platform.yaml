@@ -1,6 +1,7 @@
 api_platform:
-    title: Hello API Platform
-    version: 1.0.0
+    title: SolidTrack API
+    description: Time tracking for teams and freelancers.
+    version: !php/const App\Kernel::APP_VERSION
     use_symfony_listeners: true
     formats:
         jsonld: ['application/ld+json']
