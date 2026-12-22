@@ -59,7 +59,7 @@ final class DemoWorkspaceSeederTest extends KernelTestCase
             self::assertCount(6, $clients);
             self::assertCount(2, array_unique(array_map(static fn (Client $c): ?string => $c->getCurrency(), $clients)));
             self::assertCount(15, $em->getRepository(Project::class)->findAll());
-            self::assertNotEmpty($em->getRepository(Tag::class)->findAll());
+            self::assertCount(8, $em->getRepository(Tag::class)->findAll());
 
             $entries = $em->getRepository(TimeEntry::class)->findAll();
             $running = array_values(array_filter($entries, static fn (TimeEntry $e): bool => $e->getDateEnd() === null));
