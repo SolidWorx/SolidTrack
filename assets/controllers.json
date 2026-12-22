@@ -13,7 +13,15 @@
                 "enabled": true,
                 "fetch": "eager"
             },
+            "country-select": {
+                "enabled": true,
+                "fetch": "lazy"
+            },
             "loading": {
+                "enabled": true,
+                "fetch": "lazy"
+            },
+            "notification": {
                 "enabled": true,
                 "fetch": "lazy"
             },
