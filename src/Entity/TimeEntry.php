@@ -36,6 +36,8 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 #[ORM\Entity(repositoryClass: TimeEntryRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
+#[ORM\UniqueConstraint(name: 'uniq_time_entries_running_user', columns: ['tenant_id', 'running_user_id'])]
+#[ORM\HasLifecycleCallbacks]
 class TimeEntry implements Stringable, TenantAwareInterface
 {
     use TenantAwareTrait;
@@ -76,6 +78,15 @@ class TimeEntry implements Stringable, TenantAwareInterface
     #[ORM\ManyToOne(inversedBy: 'timeEntries')]
     #[ORM\JoinColumn(nullable: false)]
     private ?User $user = null;
+
+    /**
+     * Holds the user's id only while the entry is running and is null otherwise. The unique
+     * constraint on (tenant_id, running_user_id) lets the database refuse a second running entry
+     * for the same user in the same workspace; NULLs never collide, so finished entries are free.
+     * It is derived from the status and user in {@see self::syncRunningUser()}; never set it by hand.
+     */
+    #[ORM\Column(name: 'running_user_id', type: UlidType::NAME, nullable: true)]
+    private ?Ulid $runningUserId = null;
 
     /**
      * @var Collection<int, Tag>
@@ -239,5 +250,14 @@ class TimeEntry implements Stringable, TenantAwareInterface
         $this->tags->removeElement($tag);
 
         return $this;
+    }
+
+    #[ORM\PrePersist]
+    #[ORM\PreUpdate]
+    public function syncRunningUser(): void
+    {
+        $this->runningUserId = $this->status === TimeEntryStatus::TRACKING && $this->user instanceof User
+            ? $this->user->getId()
+            : null;
     }
 }
