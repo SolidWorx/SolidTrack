@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2623974960f00e67dce33b7a6d162908",
+    "content-hash": "8706b2672cc24973bc458e2bc2213fc6",
     "packages": [
         {
             "name": "api-platform/core",
@@ -4354,115 +4354,6 @@
             ],
             "time": "2026-12-14T11:32:11+00:00",
             "published-time": "2026-12-16T08:39:53+00:00"
-        },
-        {
-            "name": "symfony/asset-mapper",
-            "version": "v8.2.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/symfony/asset-mapper.git",
-                "reference": "8ecfe7cc8bb0de3c4cab46a56e046a395974aa54"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/symfony/asset-mapper/zipball/8ecfe7cc8bb0de3c4cab46a56e046a395974aa54",
-                "reference": "8ecfe7cc8bb0de3c4cab46a56e046a395974aa54",
-                "shasum": ""
-            },
-            "require": {
-                "composer/semver": "^3.0",
-                "php": ">=8.4.1",
-                "psr/log": "^1|^2|^3",
-                "symfony/clock": "^7.4|^8.0",
-                "symfony/filesystem": "^7.4|^8.0",
-                "symfony/http-client": "^7.4|^8.0"
-            },
-            "conflict": {
-                "symfony/config": "<8.2",
-                "symfony/console": "<8.2",
-                "symfony/dependency-injection": "<8.2",
-                "symfony/event-dispatcher": "<8.2",
-                "symfony/stimulus-bundle": "<3.5",
-                "symfony/ux-autocomplete": "<3.5",
-                "symfony/ux-chartjs": "<3.5",
-                "symfony/ux-cropperjs": "<3.5",
-                "symfony/ux-dropzone": "<3.5",
-                "symfony/ux-lazy-image": "<3.5",
-                "symfony/ux-live-component": "<3.5",
-                "symfony/ux-notify": "<3.5",
-                "symfony/ux-react": "<3.5",
-                "symfony/ux-svelte": "<3.5",
-                "symfony/ux-swup": "<3.5",
-                "symfony/ux-toggle-password": "<3.5",
-                "symfony/ux-translator": "<3.5",
-                "symfony/ux-turbo": "<3.5",
-                "symfony/ux-typed": "<3.5",
-                "symfony/ux-vue": "<3.5"
-            },
-            "require-dev": {
-                "symfony/asset": "^7.4|^8.0",
-                "symfony/browser-kit": "^7.4|^8.0",
-                "symfony/cache": "^7.4|^8.0",
-                "symfony/config": "^8.2",
-                "symfony/console": "^8.2",
-                "symfony/dependency-injection": "^8.2",
-                "symfony/event-dispatcher-contracts": "^3.0",
-                "symfony/finder": "^7.4|^8.0",
-                "symfony/framework-bundle": "^8.2",
-                "symfony/http-foundation": "^7.4|^8.0",
-                "symfony/http-kernel": "^7.4|^8.0",
-                "symfony/process": "^7.4|^8.0",
-                "symfony/runtime": "^7.4|^8.0",
-                "symfony/web-link": "^7.4|^8.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Symfony\\Component\\AssetMapper\\": ""
-                },
-                "exclude-from-classmap": [
-                    "/Tests/"
-                ]
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Fabien Potencier",
-                    "email": "fabien@symfony.com"
-                },
-                {
-                    "name": "Symfony Community",
-                    "homepage": "https://symfony.com/contributors"
-                }
-            ],
-            "description": "Maps directories of assets & makes them available in a public directory with versioned filenames.",
-            "homepage": "https://symfony.com",
-            "support": {
-                "source": "https://github.com/symfony/asset-mapper/tree/v8.2.1"
-            },
-            "funding": [
-                {
-                    "url": "https://symfony.com/sponsor",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/fabpot",
-                    "type": "github"
-                },
-                {
-                    "url": "https://github.com/nicolas-grekas",
-                    "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
-                    "type": "tidelift"
-                }
-            ],
-            "time": "2026-12-10T11:05:09+00:00",
-            "published-time": "2026-12-10T12:17:43+00:00"
         },
         {
             "name": "symfony/cache",

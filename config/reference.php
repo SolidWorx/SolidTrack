@@ -396,7 +396,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     }>,
  * }
  * @psalm-type AssetMapperConfig = bool|array{
- *     enabled?: bool|Param, // Resolved at compile time // Default: true
+ *     enabled?: bool|Param, // Resolved at compile time // Default: false
  *     paths?: Param|string|array<scalar|Param|null>,
  *     excluded_patterns?: list<scalar|Param|null>,
  *     exclude_dotfiles?: bool|Param, // If true, any files starting with "." will be excluded from the asset mapper. // Default: true

@@ -22,8 +22,6 @@ use App\Report\ReportFilter;
 use App\Stats\UsageSummary;
 use App\Time\Duration;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterval;
-use Carbon\CarbonPeriod;
 use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\AbstractQuery;
@@ -57,24 +55,6 @@ final class TimeEntryRepository extends EntityRepository
             ->getQuery()
             // Doctrine's implicit default; naming it keeps the hydrated result typed.
             ->getOneOrNullResult(AbstractQuery::HYDRATE_OBJECT);
-    }
-
-    /**
-     * @return iterable<TimeEntry>
-     */
-    public function findAllCompleteTrackers(): iterable
-    {
-        $lastWeek = CarbonPeriod::create('now', CarbonInterval::days(-1), 7);
-
-        return $this->createQueryBuilder('t')
-            ->where('t.status = :status')
-            ->andWhere('t.dateStart BETWEEN :start AND :end')
-            ->setParameter('status', TimeEntryStatus::COMPLETED)
-            ->setParameter('start', $lastWeek->getIncludedEndDate()->startOfDay())
-            ->setParameter('end', $lastWeek->getStartDate()->endOfDay())
-            ->orderBy('t.dateEnd', 'DESC')
-            ->getQuery()
-            ->getResult();
     }
 
     /**
