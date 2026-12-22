@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Enum\TimeEntryStatus;
 use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
@@ -37,7 +36,6 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 #[ORM\Entity(repositoryClass: TimeEntryRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
-#[ApiResource]
 class TimeEntry implements Stringable, TenantAwareInterface
 {
     use TenantAwareTrait;
