@@ -11,7 +11,7 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Entity;
+namespace App\Tests\Entity;
 
 use App\Entity\Project;
 use App\Entity\TimeEntry;

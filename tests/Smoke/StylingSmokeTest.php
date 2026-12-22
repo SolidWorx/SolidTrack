@@ -11,20 +11,18 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Smoke;
+namespace App\Tests\Smoke;
 
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
-use App\Entity\User;
 use App\Enum\TimeEntryStatus;
 use App\Enum\TimeEntryType;
+use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * Every page renders.
@@ -34,14 +32,14 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * can break pages far from where it was edited.
  */
 #[CoversNothing]
-final class StylingSmokeTest extends WebTestCase
+final class StylingSmokeTest extends WorkspaceTestCase
 {
     /**
      * @return iterable<string, array{string}>
      */
     public static function pages(): iterable
     {
-        yield 'dashboard' => ['/'];
+        yield 'dashboard' => ['/dashboard'];
         yield 'report summary' => ['/reports?type=summary'];
         yield 'report detailed' => ['/reports?type=detailed'];
         yield 'projects' => ['/projects'];
@@ -56,63 +54,62 @@ final class StylingSmokeTest extends WebTestCase
     public function testPageRenders(string $uri): void
     {
         $browser = static::createClient();
-        $em = static::getContainer()->get('doctrine')->getManager();
-        \assert($em instanceof EntityManagerInterface);
+        $em = $this->entityManager();
+        $workspace = $this->createWorkspace();
+        $user = $this->createMember($workspace);
 
-        $user = new User();
-        $user->setEmail('smoke@example.test')
-            ->setEnabled(true)
-            ->setVerified(true)
-            ->setRoles(['ROLE_USER']);
-        $user->setPassword('hashed');
-        $em->persist($user);
+        $this->inWorkspace($workspace, static function () use ($em, $user): void {
 
-        $clientEntity = new Client();
-        $clientEntity->setName('Acme')
-            ->setCurrency('USD');
-        $em->persist($clientEntity);
+            $clientEntity = new Client();
+            $clientEntity->setName('Acme')
+                ->setCurrency('USD');
+            $em->persist($clientEntity);
 
-        $project = new Project();
-        $project->setName('Marketing Website');
-        $project->setClient($clientEntity)
-            ->setHourlyRate(100.0);
-        $em->persist($project);
+            $project = new Project();
+            $project->setName('Marketing Website');
+            $project->setClient($clientEntity)
+                ->setHourlyRate(100.0);
+            $em->persist($project);
 
-        $tag = new Tag();
-        $tag->setName('design')
-            ->setColor('#e91e63');
-        $em->persist($tag);
+            $tag = new Tag();
+            $tag->setName('design')
+                ->setColor('#e91e63');
+            $em->persist($tag);
 
-        $entry = new TimeEntry();
-        $entry->setUser($user)
-            ->setProject($project)
-            ->setDateStart(CarbonImmutable::now()->subHours(3))
-            ->setDateEnd(CarbonImmutable::now()->subHour())
-            ->setBillable(true)
-            ->setDescription('Landing page work')
-            ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setEntryType(TimeEntryType::MANUAL);
-        $entry->addTag($tag);
-        $em->persist($entry);
+            $entry = new TimeEntry();
+            $entry->setUser($user)
+                ->setProject($project)
+                ->setDateStart(CarbonImmutable::now()->subHours(3))
+                ->setDateEnd(CarbonImmutable::now()->subHour())
+                ->setBillable(true)
+                ->setDescription('Landing page work')
+                ->setStatus(TimeEntryStatus::COMPLETED)
+                ->setEntryType(TimeEntryType::MANUAL);
+            $entry->addTag($tag);
+            $em->persist($entry);
 
-        $entry2 = new TimeEntry();
-        $entry2->setUser($user)
-            ->setProject($project)
-            ->setDateStart(CarbonImmutable::now()->subHours(8))
-            ->setDateEnd(CarbonImmutable::now()->subHours(7))
-            ->setBillable(false)
-            ->setDescription('Standup')
-            ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setEntryType(TimeEntryType::MANUAL);
-        $em->persist($entry2);
+            $entry2 = new TimeEntry();
+            $entry2->setUser($user)
+                ->setProject($project)
+                ->setDateStart(CarbonImmutable::now()->subHours(8))
+                ->setDateEnd(CarbonImmutable::now()->subHours(7))
+                ->setBillable(false)
+                ->setDescription('Standup')
+                ->setStatus(TimeEntryStatus::COMPLETED)
+                ->setEntryType(TimeEntryType::MANUAL);
+            $em->persist($entry2);
 
-        $em->flush();
+            $em->flush();
+        });
 
-        $browser->loginUser($user);
+        $this->loginAs($browser, $user);
         // `/projects` and `/clients` 301 to a trailing-slash duplicate route.
         $browser->followRedirects();
         $browser->request('GET', $uri);
 
         self::assertResponseIsSuccessful();
+        // A page that redirects to workspace selection or onboarding is still a 200, so make
+        // sure we ended up where we asked to go.
+        self::assertContains($browser->getRequest()->getPathInfo(), [$uri, $uri . '/', explode('?', $uri)[0], explode('?', $uri)[0] . '/']);
     }
 }

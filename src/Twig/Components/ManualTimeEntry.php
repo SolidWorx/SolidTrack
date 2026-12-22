@@ -45,7 +45,7 @@ use Symfony\UX\TwigComponent\Attribute\ExposeInTemplate;
  * attribute of its own root element on every morph, which would strip the `show`
  * class Bootstrap puts on an open modal. Keeping the component root within the body
  * leaves open/close entirely to Bootstrap.
- * @see \App\Test\Twig\Components\ManualTimeEntryTest
+ * @see \App\Tests\Twig\Components\ManualTimeEntryTest
  */
 #[AsLiveComponent]
 final class ManualTimeEntry extends AbstractController

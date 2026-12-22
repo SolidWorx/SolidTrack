@@ -29,7 +29,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: TagRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\HasLifecycleCallbacks]
-#[ORM\UniqueConstraint(columns: ['name'])]
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
 #[ApiResource]
 #[UniqueEntity(fields: ['name'], message: 'A tag with this name already exists.')]
 class Tag implements Stringable, TenantAwareInterface

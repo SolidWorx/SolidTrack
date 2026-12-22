@@ -29,7 +29,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ProjectRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
-#[ORM\UniqueConstraint(columns: ['client_id', 'name'])]
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'client_id', 'name'])]
 #[UniqueEntity(fields: ['client', 'name'], message: 'A project with this name already exists for this client.')]
 #[ApiResource]
 class Project implements Stringable, TenantAwareInterface

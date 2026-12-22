@@ -11,7 +11,7 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Twig\Components;
+namespace App\Tests\Twig\Components;
 
 use App\Entity\Client;
 use App\Entity\Project;

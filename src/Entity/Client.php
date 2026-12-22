@@ -27,7 +27,7 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Uid\Ulid;
 
 #[ORM\Entity(repositoryClass: ClientRepository::class)]
-#[ORM\UniqueConstraint(columns: ['name'])]
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
 #[ORM\Table(name: Client::TABLE_NAME)]
 #[UniqueEntity(fields: ['name'], message: 'A client with this name already exists.')]
 #[ApiResource]

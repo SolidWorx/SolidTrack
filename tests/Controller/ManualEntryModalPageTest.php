@@ -11,17 +11,15 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Controller;
+namespace App\Tests\Controller;
 
 use App\Entity\Client;
 use App\Entity\Project;
-use App\Entity\User;
+use App\Tests\Support\WorkspaceTestCase;
 use App\Twig\Components\ManualTimeEntry;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * The manual-entry modal is shared by every page that offers to capture time, so
@@ -29,7 +27,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * is rendered for all the triggers on it to point at.
  */
 #[CoversClass(ManualTimeEntry::class)]
-final class ManualEntryModalPageTest extends WebTestCase
+final class ManualEntryModalPageTest extends WorkspaceTestCase
 {
     /**
      * @return iterable<string, array{string}>
@@ -110,40 +108,33 @@ final class ManualEntryModalPageTest extends WebTestCase
     private function browserWithFixtures(): KernelBrowser
     {
         $browser = static::createClient();
-        $em = static::getContainer()->get('doctrine')->getManager();
-        \assert($em instanceof EntityManagerInterface);
+        $em = $this->entityManager();
+        $workspace = $this->createWorkspace();
+        $user = $this->createMember($workspace);
 
-        $user = new User();
-        $user->setEmail('owner@example.test')
-            ->setEnabled(true)
-            ->setVerified(true)
-            ->setRoles(['ROLE_USER']);
-        $user->setPassword('hashed');
-        $em->persist($user);
+        $this->inWorkspace($workspace, static function () use ($em): void {
+            $client = new Client();
+            $client->setName('Acme')
+                ->setCurrency('USD');
+            $em->persist($client);
 
-        $client = new Client();
-        $client->setName('Acme')
-            ->setCurrency('USD');
-        $em->persist($client);
+            $project = new Project();
+            $project->setName('Marketing Website');
+            $project->setClient($client);
+            $em->persist($project);
 
-        $project = new Project();
-        $project->setName('Marketing Website');
-        $project->setClient($client);
-        $em->persist($project);
+            $em->flush();
+        });
 
-        $em->flush();
-
-        $browser->loginUser($user);
+        $this->loginAs($browser, $user);
 
         return $browser;
     }
 
     private function findProject(): Project
     {
-        $em = static::getContainer()->get('doctrine')->getManager();
-        \assert($em instanceof EntityManagerInterface);
-
-        $project = $em->getRepository(Project::class)->findOneBy(['name' => 'Marketing Website']);
+        $project = $this->entityManager()
+            ->getRepository(Project::class)->findOneBy(['name' => 'Marketing Website']);
         \assert($project instanceof Project);
 
         return $project;
@@ -151,10 +142,8 @@ final class ManualEntryModalPageTest extends WebTestCase
 
     private function findClient(): Client
     {
-        $em = static::getContainer()->get('doctrine')->getManager();
-        \assert($em instanceof EntityManagerInterface);
-
-        $client = $em->getRepository(Client::class)->findOneBy(['name' => 'Acme']);
+        $client = $this->entityManager()
+            ->getRepository(Client::class)->findOneBy(['name' => 'Acme']);
         \assert($client instanceof Client);
 
         return $client;
