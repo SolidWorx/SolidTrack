@@ -22,11 +22,12 @@ use App\Enum\TimeEntryStatus;
 use App\Enum\TimeEntryType;
 use App\Form\AbstractTimeEntryType;
 use App\Repository\TimeEntryRepository;
+use App\Tests\Support\WorkspaceTestCase;
 use App\Twig\Components\ManualTimeEntry;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -43,7 +44,7 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
  * exercised directly; ManualEntryModalPageTest covers the rendered side over HTTP.
  */
 #[CoversClass(ManualTimeEntry::class)]
-final class ManualTimeEntryTest extends KernelTestCase
+final class ManualTimeEntryTest extends WorkspaceTestCase
 {
     private EntityManagerInterface $em;
 
@@ -51,16 +52,17 @@ final class ManualTimeEntryTest extends KernelTestCase
 
     private ManualTimeEntry $component;
 
+    private Tenant $workspace;
+
     protected function setUp(): void
     {
         self::bootKernel();
         $container = self::getContainer();
 
-        $manager = $container->get('doctrine')
-            ->getManager();
-        \assert($manager instanceof EntityManagerInterface);
-        $this->em = $manager;
+        $this->em = $this->entityManager();
         $this->repository = $this->em->getRepository(TimeEntry::class);
+        $this->workspace = $this->createWorkspace();
+        $this->enterWorkspace($this->workspace);
 
         // addFlash() and the session-backed CSRF token manager both need a session.
         $request = new Request();
@@ -76,7 +78,7 @@ final class ManualTimeEntryTest extends KernelTestCase
 
     public function testSaveCapturesACompletedManualEntryForTheCurrentUser(): void
     {
-        $user = $this->createUser('owner@example.test');
+        $user = $this->createMember($this->workspace);
         $project = $this->createProject('Website');
         $tag = $this->createTag('manual-test-' . bin2hex(random_bytes(4)));
         $this->em->flush();
@@ -118,8 +120,7 @@ final class ManualTimeEntryTest extends KernelTestCase
 
     public function testSaveCapturesAnEntryWithoutAProjectOrDescription(): void
     {
-        $user = $this->createUser('owner@example.test');
-        $this->em->flush();
+        $user = $this->createMember($this->workspace);
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
@@ -138,8 +139,7 @@ final class ManualTimeEntryTest extends KernelTestCase
 
     public function testSaveRejectsAnEndBeforeTheStart(): void
     {
-        $user = $this->createUser('owner@example.test');
-        $this->em->flush();
+        $user = $this->createMember($this->workspace);
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
@@ -155,8 +155,7 @@ final class ManualTimeEntryTest extends KernelTestCase
 
     public function testSaveRejectsAnEndEqualToTheStart(): void
     {
-        $user = $this->createUser('owner@example.test');
-        $this->em->flush();
+        $user = $this->createMember($this->workspace);
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
@@ -171,8 +170,7 @@ final class ManualTimeEntryTest extends KernelTestCase
 
     public function testSaveRequiresBothEndsOfThePeriod(): void
     {
-        $user = $this->createUser('owner@example.test');
-        $this->em->flush();
+        $user = $this->createMember($this->workspace);
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
@@ -188,8 +186,7 @@ final class ManualTimeEntryTest extends KernelTestCase
 
     public function testSaveRejectsAForgedCsrfToken(): void
     {
-        $user = $this->createUser('owner@example.test');
-        $this->em->flush();
+        $user = $this->createMember($this->workspace);
 
         $this->authenticate($user);
         $values = $this->formValues([
@@ -246,19 +243,6 @@ final class ManualTimeEntryTest extends KernelTestCase
         $tokenStorage = self::getContainer()->get(TokenStorageInterface::class);
         \assert($tokenStorage instanceof TokenStorageInterface);
         $tokenStorage->setToken(new UsernamePasswordToken($user, 'main', $user->getRoles()));
-    }
-
-    private function createUser(string $email): User
-    {
-        $user = new User();
-        $user->setEmail($email)
-            ->setEnabled(true)
-            ->setVerified(true)
-            ->setRoles(['ROLE_USER']);
-        $user->setPassword('hashed');
-        $this->em->persist($user);
-
-        return $user;
     }
 
     private function createProject(string $name): Project

@@ -20,13 +20,13 @@ use App\Entity\User;
 use App\Enum\TimeEntryStatus;
 use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
+use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 #[CoversClass(TimeEntryRepository::class)]
-final class TimeEntryAggregateTest extends KernelTestCase
+final class TimeEntryAggregateTest extends WorkspaceTestCase
 {
     private EntityManagerInterface $em;
 
@@ -35,16 +35,15 @@ final class TimeEntryAggregateTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
-        $manager = self::getContainer()->get('doctrine')->getManager();
-        \assert($manager instanceof EntityManagerInterface);
-        $this->em = $manager;
+        $this->em = $this->entityManager();
         $this->repository = $this->em->getRepository(TimeEntry::class);
+        $this->enterWorkspace($this->createWorkspace());
     }
 
     public function testAggregateByProjectSumsTrackedTimeAndBillableEarnings(): void
     {
         $user = $this->createUser('owner@example.test');
-        $client = $this->createClient('Acme', 'USD');
+        $client = $this->persistClient('Acme', 'USD');
         $project = $this->createProject('Website', $client, 100.0);
 
         // 2h billable -> $200, 1h non-billable -> $0.
@@ -65,7 +64,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     public function testProjectWithoutRateEarnsNothing(): void
     {
         $user = $this->createUser('owner@example.test');
-        $client = $this->createClient('Acme', 'USD');
+        $client = $this->persistClient('Acme', 'USD');
         $project = $this->createProject('Internal', $client, null);
 
         $this->createEntry($user, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true);
@@ -81,7 +80,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     public function testRangeFilterExcludesEntriesOutsideWindow(): void
     {
         $user = $this->createUser('owner@example.test');
-        $client = $this->createClient('Acme', 'USD');
+        $client = $this->persistClient('Acme', 'USD');
         $project = $this->createProject('Website', $client, 100.0);
 
         $this->createEntry($user, $project, '2026-04-30 09:00:00', '2026-04-30 11:00:00', true); // April
@@ -105,7 +104,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     {
         $owner = $this->createUser('owner@example.test');
         $other = $this->createUser('other@example.test');
-        $client = $this->createClient('Acme', 'USD');
+        $client = $this->persistClient('Acme', 'USD');
         $project = $this->createProject('Website', $client, 100.0);
 
         $this->createEntry($owner, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true);
@@ -121,7 +120,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     public function testAggregateByClientGroupsAcrossProjects(): void
     {
         $user = $this->createUser('owner@example.test');
-        $client = $this->createClient('Acme', 'EUR');
+        $client = $this->persistClient('Acme', 'EUR');
         $projectA = $this->createProject('Site', $client, 100.0);
         $projectB = $this->createProject('App', $client, 50.0);
 
@@ -141,7 +140,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     {
         $owner = $this->createUser('owner@example.test');
         $other = $this->createUser('other@example.test');
-        $client = $this->createClient('Acme', 'USD');
+        $client = $this->persistClient('Acme', 'USD');
         $project = $this->createProject('Website', $client, 100.0);
         $otherProject = $this->createProject('Mobile', $client, 100.0);
 
@@ -166,7 +165,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     public function testAggregateForProjectReturnsEmptyWhenNoEntries(): void
     {
         $user = $this->createUser('owner@example.test');
-        $client = $this->createClient('Acme', 'EUR');
+        $client = $this->persistClient('Acme', 'EUR');
         $project = $this->createProject('Idle', $client, 100.0);
         $this->em->flush();
 
@@ -181,7 +180,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     {
         $owner = $this->createUser('owner@example.test');
         $other = $this->createUser('other@example.test');
-        $client = $this->createClient('Acme', 'USD');
+        $client = $this->persistClient('Acme', 'USD');
         $project = $this->createProject('Website', $client, 100.0);
         $otherProject = $this->createProject('Mobile', $client, 100.0);
 
@@ -201,7 +200,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
     public function testEarliestDateIsNullWhenProjectHasNoEntries(): void
     {
         $user = $this->createUser('owner@example.test');
-        $client = $this->createClient('Acme', 'USD');
+        $client = $this->persistClient('Acme', 'USD');
         $project = $this->createProject('Idle', $client, 100.0);
         $this->em->flush();
 
@@ -238,7 +237,7 @@ final class TimeEntryAggregateTest extends KernelTestCase
         return $user;
     }
 
-    private function createClient(string $name, string $currency): Client
+    private function persistClient(string $name, string $currency): Client
     {
         $client = new Client();
         $client->setName($name)

@@ -142,6 +142,18 @@ abstract class WorkspaceTestCase extends WebTestCase
         }
     }
 
+    /**
+     * Makes the workspace the current tenant for the rest of the test, for tests that call services
+     * directly instead of going through a request. The context goes away with the kernel.
+     */
+    protected function enterWorkspace(Tenant $workspace): void
+    {
+        $context = static::getContainer()->get(TenantContext::class);
+        \assert($context instanceof TenantContext);
+
+        $context->push($workspace);
+    }
+
     private function tenantSessionKey(): string
     {
         $key = static::getContainer()->getParameter('solidworx_platform.multi_tenancy.session_key');
