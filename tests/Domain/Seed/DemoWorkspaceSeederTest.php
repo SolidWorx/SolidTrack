@@ -20,6 +20,7 @@ use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
+use App\Entity\User;
 use App\Enum\TimeEntryStatus;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -34,6 +35,7 @@ use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
+use function sort;
 
 #[CoversClass(DemoWorkspaceSeeder::class)]
 #[CoversClass(DemoWorkspace::class)]
@@ -110,6 +112,44 @@ final class DemoWorkspaceSeederTest extends KernelTestCase
         $count = $this->inWorkspace($demo, fn (): int => count($this->em()->getRepository(TimeEntry::class)->findAll()));
         self::assertGreaterThan(20, $count);
         self::assertTrue($seeder->exists());
+    }
+
+    public function testTheSameSeedGeneratesTheSameValues(): void
+    {
+        $seeder = $this->seeder();
+        $generate = function (int $seed) use ($seeder): array {
+            $connection = $this->em()
+                ->getConnection();
+            $connection->beginTransaction();
+
+            try {
+                $demo = $seeder->seed(members: 1, weeks: 1, today: CarbonImmutable::parse('2026-06-17'), seed: $seed);
+
+                $descriptions = $this->inWorkspace($demo, fn (): array => array_map(
+                    static fn (TimeEntry $e): ?string => $e->getDescription(),
+                    $this->em()
+                        ->getRepository(TimeEntry::class)->findAll(),
+                ));
+                sort($descriptions);
+
+                return [
+                    array_map(static fn (User $u): string => $u->getFirstName() . ' ' . $u->getLastName(), $demo->everyone()),
+                    array_map(static fn (Client $c): ?string => $c->getName(), $demo->clients),
+                    array_map(static fn (Project $p): string => $p->getName() . $p->getColor(), $demo->projects),
+                    array_map(static fn (Tag $t): string => $t->getName() . $t->getColor(), $demo->tags),
+                    $descriptions,
+                ];
+            } finally {
+                $connection->rollBack();
+                $this->em()
+                    ->clear();
+            }
+        };
+
+        $first = $generate(1);
+
+        self::assertSame($first, $generate(1));
+        self::assertNotSame($first, $generate(2));
     }
 
     public function testRunsContributorsInsideTheWorkspace(): void
