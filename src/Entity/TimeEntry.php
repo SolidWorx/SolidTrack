@@ -33,7 +33,7 @@ use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * @see \App\Test\Entity\TimeEntryTest
+ * @see \App\Tests\Entity\TimeEntryTest
  */
 #[ORM\Entity(repositoryClass: TimeEntryRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]

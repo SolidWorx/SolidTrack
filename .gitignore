@@ -39,3 +39,9 @@ yarn-error.log
 /public/static
 ###< symfony/webpack-encore-bundle ###
 .gstack/
+
+###> playwright ###
+/test-results/
+/playwright-report/
+/blob-report/
+###< playwright ###

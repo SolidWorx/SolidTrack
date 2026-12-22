@@ -11,59 +11,53 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Controller;
+namespace App\Tests\Controller;
 
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\TimeEntry;
-use App\Entity\User;
 use App\Enum\TimeEntryStatus;
 use App\Enum\TimeEntryType;
+use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 #[CoversClass(\App\Twig\Components\ProjectList::class)]
-final class ProjectListPageTest extends WebTestCase
+final class ProjectListPageTest extends WorkspaceTestCase
 {
     public function testListShowsProjectWithTrackedTime(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get('doctrine')->getManager();
-        \assert($em instanceof EntityManagerInterface);
+        $em = $this->entityManager();
+        $workspace = $this->createWorkspace();
 
-        $user = new User();
-        $user->setEmail('owner@example.test')
-            ->setEnabled(true)
-            ->setVerified(true)
-            ->setRoles(['ROLE_USER']);
-        $user->setPassword('hashed');
-        $em->persist($user);
+        $user = $this->createMember($workspace);
 
-        $clientEntity = new Client();
-        $clientEntity->setName('Acme')
-            ->setCurrency('USD');
-        $em->persist($clientEntity);
+        $this->inWorkspace($workspace, function () use ($em, $user): void {
+            $clientEntity = new Client();
+            $clientEntity->setName('Acme')
+                ->setCurrency('USD');
+            $em->persist($clientEntity);
 
-        $project = new Project();
-        $project->setName('Marketing Website');
-        $project->setClient($clientEntity);
-        $project->setHourlyRate(100.0);
-        $em->persist($project);
+            $project = new Project();
+            $project->setName('Marketing Website');
+            $project->setClient($clientEntity);
+            $project->setHourlyRate(100.0);
+            $em->persist($project);
 
-        $entry = new TimeEntry();
-        $entry->setUser($user)
-            ->setProject($project)
-            ->setDateStart(CarbonImmutable::parse('2026-05-10 09:00:00'))
-            ->setDateEnd(CarbonImmutable::parse('2026-05-10 11:00:00'))
-            ->setBillable(true)
-            ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setEntryType(TimeEntryType::MANUAL);
-        $em->persist($entry);
-        $em->flush();
+            $entry = new TimeEntry();
+            $entry->setUser($user)
+                ->setProject($project)
+                ->setDateStart(CarbonImmutable::parse('2026-05-10 09:00:00'))
+                ->setDateEnd(CarbonImmutable::parse('2026-05-10 11:00:00'))
+                ->setBillable(true)
+                ->setStatus(TimeEntryStatus::COMPLETED)
+                ->setEntryType(TimeEntryType::MANUAL);
+            $em->persist($entry);
+            $em->flush();
+        });
 
-        $client->loginUser($user);
+        $this->loginAs($client, $user);
         $client->request('GET', '/projects/');
 
         self::assertResponseIsSuccessful();

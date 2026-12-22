@@ -11,7 +11,7 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Twig\Components;
+namespace App\Tests\Twig\Components;
 
 use App\Entity\Client;
 use App\Entity\Project;
@@ -21,77 +21,58 @@ use App\Entity\User;
 use App\Enum\TimeEntryStatus;
 use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
+use App\Tests\Support\WorkspaceTestCase;
 use App\Twig\Components\UserActivity;
 use Carbon\CarbonImmutable;
-use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\HttpFoundation\Session\Session;
-use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 /**
- * Covers the one-click "resume this entry" action on the recent-activity list.
- *
- * Driven through the component object rather than over HTTP: the LiveComponent test
- * client goes through the kernel, and the platform's tenant scope guard currently
- * redirects every authenticated request to an onboarding route SolidTrack does not
- * register (see the "Tenant-scope the domain entities" backlog task).
+ * Covers the one-click "resume this entry" action on the recent-activity list, and the
+ * other actions on its rows, through the Live Component HTTP endpoints.
  */
 #[CoversClass(UserActivity::class)]
-final class UserActivityResumeTest extends KernelTestCase
+final class UserActivityResumeTest extends WorkspaceTestCase
 {
-    private EntityManagerInterface $em;
+    use InteractsWithLiveComponents;
 
-    private TimeEntryRepository $repository;
+    private KernelBrowser $browser;
 
-    private UserActivity $component;
+    private Tenant $workspace;
 
     protected function setUp(): void
     {
-        self::bootKernel();
-        $container = self::getContainer();
-
-        $manager = $container->get('doctrine')
-            ->getManager();
-        \assert($manager instanceof EntityManagerInterface);
-        $this->em = $manager;
-        $this->repository = $this->em->getRepository(TimeEntry::class);
-
-        // addFlash() needs a session, and the component resolves the current user
-        // from the token storage.
-        $request = new Request();
-        $request->setSession(new Session(new MockArraySessionStorage()));
-        $requestStack = $container->get(RequestStack::class);
-        \assert($requestStack instanceof RequestStack);
-        $requestStack->push($request);
-
-        $component = $container->get(UserActivity::class);
-        \assert($component instanceof UserActivity);
-        $this->component = $component;
+        $this->browser = static::createClient();
+        $this->workspace = $this->createWorkspace();
     }
 
     public function testResumeStartsANewTrackerCopyingTheOriginalEntry(): void
     {
-        $user = $this->createUser('owner@example.test');
+        $user = $this->createMember($this->workspace);
         $project = $this->createProject('Website');
-        $tag = $this->createTag('resume-test-' . bin2hex(random_bytes(4)));
+        $tag = $this->createTag('resume-test');
 
         $original = $this->createEntry($user, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00');
         $original->setDescription('Weekly sync')
             ->setBillable(false)
             ->addTag($tag);
-        $this->em->flush();
+        $this->flushInWorkspace();
 
-        $this->authenticate($user);
-        $this->component->resumeEntry($original);
-        $this->em->flush();
+        $this->loginAs($this->browser, $user);
+        $response = $this->createLiveComponent('UserActivity')
+            ->actingAs($user)
+            ->call('resumeEntry', [
+                'id' => (string) $original->getId(),
+            ])
+            ->response();
 
-        $running = $this->repository->findActiveTrackersForUser($user);
+        self::assertTrue($response->isRedirect());
+
+        $running = $this->inWorkspace($this->workspace, fn (): ?TimeEntry => $this->repository()->findActiveTrackersForUser($user));
 
         self::assertNotNull($running);
         self::assertNotSame($original->getId()?->toRfc4122(), $running->getId()?->toRfc4122());
@@ -108,125 +89,202 @@ final class UserActivityResumeTest extends KernelTestCase
         self::assertSame($tag->getName(), $firstTag->getName());
 
         // The entry that was resumed is untouched.
-        self::assertSame(TimeEntryStatus::COMPLETED, $original->getStatus());
+        $refreshed = $this->entityManager()
+            ->find(TimeEntry::class, $original->getId());
+        self::assertSame(TimeEntryStatus::COMPLETED, $refreshed?->getStatus());
     }
 
     public function testResumeStopsATimerThatIsAlreadyRunning(): void
     {
-        $user = $this->createUser('owner@example.test');
+        $user = $this->createMember($this->workspace);
         $project = $this->createProject('Website');
 
         $original = $this->createEntry($user, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00');
         $original->setDescription('Weekly sync');
 
-        $alreadyRunning = new TimeEntry();
-        $alreadyRunning->setUser($user)
-            ->setProject($project)
-            ->setDescription('Something else')
-            ->setDateStart(CarbonImmutable::now()->subHour())
-            ->setStatus(TimeEntryStatus::TRACKING)
-            ->setEntryType(TimeEntryType::TRACKING);
-        $this->em->persist($alreadyRunning);
-        $this->em->flush();
+        $alreadyRunning = $this->inWorkspace($this->workspace, function () use ($user, $project): TimeEntry {
+            $running = new TimeEntry();
+            $running->setUser($user)
+                ->setProject($project)
+                ->setDescription('Something else')
+                ->setDateStart(CarbonImmutable::now()->subHour())
+                ->setStatus(TimeEntryStatus::TRACKING)
+                ->setEntryType(TimeEntryType::TRACKING);
+            $this->entityManager()
+                ->persist($running);
 
-        $this->authenticate($user);
-        $this->component->resumeEntry($original);
-        $this->em->flush();
+            return $running;
+        });
+        $this->flushInWorkspace();
 
-        self::assertSame(TimeEntryStatus::COMPLETED, $alreadyRunning->getStatus());
-        self::assertNotNull($alreadyRunning->getDateEnd());
+        $this->loginAs($this->browser, $user);
+        $this->createLiveComponent('UserActivity')
+            ->actingAs($user)
+            ->call('resumeEntry', [
+                'id' => (string) $original->getId(),
+            ]);
 
-        $running = $this->repository->findActiveTrackersForUser($user);
+        $this->entityManager()
+            ->clear();
+        $stopped = $this->entityManager()
+            ->find(TimeEntry::class, $alreadyRunning->getId());
+        self::assertSame(TimeEntryStatus::COMPLETED, $stopped?->getStatus());
+        self::assertNotNull($stopped->getDateEnd());
+
+        $running = $this->inWorkspace($this->workspace, fn (): ?TimeEntry => $this->repository()->findActiveTrackersForUser($user));
         self::assertNotNull($running);
         self::assertSame('Weekly sync', $running->getDescription());
     }
 
     public function testResumeRefusesAnEntryBelongingToAnotherUser(): void
     {
-        $owner = $this->createUser('owner@example.test');
-        $intruder = $this->createUser('intruder@example.test');
+        $owner = $this->createMember($this->workspace);
+        $intruder = $this->createMember($this->workspace);
         $project = $this->createProject('Website');
 
         $entry = $this->createEntry($owner, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00');
-        $this->em->flush();
+        $this->flushInWorkspace();
 
-        $this->authenticate($intruder);
+        $this->loginAs($this->browser, $intruder);
+        try {
+            $this->createLiveComponent('UserActivity')
+                ->actingAs($intruder)
+                ->call('resumeEntry', [
+                    'id' => (string) $entry->getId(),
+                ]);
+            self::fail('Resuming another user\'s entry should be refused.');
+        } catch (AccessDeniedException) {
+            // Expected: the entry belongs to someone else in the same workspace.
+        }
 
-        $this->expectException(AccessDeniedException::class);
-        $this->component->resumeEntry($entry);
+        // No second tracker was started.
+        $this->entityManager()
+            ->clear();
+        self::assertNull($this->inWorkspace($this->workspace, fn (): ?TimeEntry => $this->repository()->findActiveTrackersForUser($intruder)));
     }
 
     public function testRemovingAnEntryBelongingToAnotherUserIsRefused(): void
     {
-        $owner = $this->createUser('owner@example.test');
-        $intruder = $this->createUser('intruder@example.test');
+        $owner = $this->createMember($this->workspace);
+        $intruder = $this->createMember($this->workspace);
         $project = $this->createProject('Website');
 
         $entry = $this->createEntry($owner, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00');
-        $this->em->flush();
+        $this->flushInWorkspace();
 
-        $this->authenticate($intruder);
+        $this->loginAs($this->browser, $intruder);
+        try {
+            $this->createLiveComponent('UserActivity')
+                ->actingAs($intruder)
+                ->call('removeItem', [
+                    'id' => (string) $entry->getId(),
+                ]);
+            self::fail('Removing another user\'s entry should be refused.');
+        } catch (AccessDeniedException) {
+            // Expected: the entry belongs to someone else in the same workspace.
+        }
 
-        $this->expectException(AccessDeniedException::class);
-        $this->component->removeItem($entry);
+        $this->entityManager()
+            ->clear();
+        self::assertNotNull($this->entityManager()->find(TimeEntry::class, $entry->getId()));
     }
 
-    private function authenticate(User $user): void
+    public function testAMemberOfAnotherWorkspaceCannotActOnTheEntry(): void
     {
-        $tokenStorage = self::getContainer()->get(TokenStorageInterface::class);
-        \assert($tokenStorage instanceof TokenStorageInterface);
-        $tokenStorage->setToken(new UsernamePasswordToken($user, 'main', $user->getRoles()));
+        $owner = $this->createMember($this->workspace);
+        $project = $this->createProject('Website');
+
+        $entry = $this->createEntry($owner, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00');
+        $this->flushInWorkspace();
+
+        $outsider = $this->createMember($this->createWorkspace('Other Workspace'));
+        $this->loginAs($this->browser, $outsider);
+
+        foreach (['resumeEntry', 'toggleBillable', 'removeItem'] as $action) {
+            try {
+                $this->createLiveComponent('UserActivity')
+                    ->actingAs($outsider)
+                    ->call($action, [
+                        'id' => (string) $entry->getId(),
+                    ]);
+                self::fail(sprintf('%s should not find an entry from another workspace.', $action));
+            } catch (NotFoundHttpException) {
+                // Expected: the tenant filter hides the entry.
+            }
+        }
+
+        // Back to the owning workspace without the outsider's token, so the platform does not
+        // refuse the tenant switch.
+        static::getContainer()->get('security.token_storage')
+            ->setToken(null);
+        $this->entityManager()
+            ->clear();
+        $untouched = $this->inWorkspace($this->workspace, fn (): ?TimeEntry => $this->entityManager()->find(TimeEntry::class, $entry->getId()));
+        self::assertNotNull($untouched);
+        self::assertTrue($untouched->isBillable());
+        self::assertSame(TimeEntryStatus::COMPLETED, $untouched->getStatus());
     }
 
-    private function createUser(string $email): User
+    private function repository(): TimeEntryRepository
     {
-        $user = new User();
-        $user->setEmail($email)
-            ->setEnabled(true)
-            ->setVerified(true)
-            ->setRoles(['ROLE_USER']);
-        $user->setPassword('hashed');
-        $this->em->persist($user);
+        $repository = $this->entityManager()
+            ->getRepository(TimeEntry::class);
+        \assert($repository instanceof TimeEntryRepository);
 
-        return $user;
+        return $repository;
+    }
+
+    private function flushInWorkspace(): void
+    {
+        $this->inWorkspace($this->workspace, fn () => $this->entityManager()->flush());
     }
 
     private function createProject(string $name): Project
     {
-        $client = new Client();
-        $client->setName('Acme')
-            ->setCurrency('USD');
-        $this->em->persist($client);
+        return $this->inWorkspace($this->workspace, function () use ($name): Project {
+            $client = new Client();
+            $client->setName('Acme')
+                ->setCurrency('USD');
+            $this->entityManager()
+                ->persist($client);
 
-        $project = new Project();
-        $project->setName($name);
-        $project->setClient($client);
-        $this->em->persist($project);
+            $project = new Project();
+            $project->setName($name);
+            $project->setClient($client);
+            $this->entityManager()
+                ->persist($project);
 
-        return $project;
+            return $project;
+        });
     }
 
     private function createTag(string $name): Tag
     {
-        $tag = new Tag();
-        $tag->setName($name);
-        $this->em->persist($tag);
+        return $this->inWorkspace($this->workspace, function () use ($name): Tag {
+            $tag = new Tag();
+            $tag->setName($name);
+            $this->entityManager()
+                ->persist($tag);
 
-        return $tag;
+            return $tag;
+        });
     }
 
     private function createEntry(User $user, Project $project, string $start, string $end): TimeEntry
     {
-        $entry = new TimeEntry();
-        $entry->setUser($user)
-            ->setProject($project)
-            ->setDateStart(CarbonImmutable::parse($start))
-            ->setDateEnd(CarbonImmutable::parse($end))
-            ->setBillable(true)
-            ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setEntryType(TimeEntryType::TRACKING);
-        $this->em->persist($entry);
+        return $this->inWorkspace($this->workspace, function () use ($user, $project, $start, $end): TimeEntry {
+            $entry = new TimeEntry();
+            $entry->setUser($user)
+                ->setProject($project)
+                ->setDateStart(CarbonImmutable::parse($start))
+                ->setDateEnd(CarbonImmutable::parse($end))
+                ->setBillable(true)
+                ->setStatus(TimeEntryStatus::COMPLETED)
+                ->setEntryType(TimeEntryType::TRACKING);
+            $this->entityManager()
+                ->persist($entry);
 
-        return $entry;
+            return $entry;
+        });
     }
 }

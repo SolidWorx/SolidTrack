@@ -24,7 +24,7 @@ use Symfony\UX\LiveComponent\Attribute\LiveProp;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
 
 /**
- * @see \App\Test\Twig\Components\InlineRateEditTest
+ * @see \App\Tests\Twig\Components\InlineRateEditTest
  */
 #[AsLiveComponent]
 final class InlineRateEdit extends AbstractController

@@ -11,7 +11,7 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Repository;
+namespace App\Tests\Repository;
 
 use App\Entity\Client;
 use App\Entity\Project;

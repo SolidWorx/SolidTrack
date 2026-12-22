@@ -33,7 +33,7 @@ final class Version20260915104137 extends AbstractMigration
     #[Override]
     public function getDescription(): string
     {
-        return 'Add tenant_id to the tenant-aware tables, scope the tags slug uniqueness per tenant, and widen users.totp_secret';
+        return 'Add tenant_id to the tenant-aware tables and scope the tags slug uniqueness per tenant';
     }
 
     #[Override]
