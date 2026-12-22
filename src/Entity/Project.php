@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Repository\ProjectRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -31,7 +30,6 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\UniqueConstraint(columns: ['tenant_id', 'client_id', 'name'])]
 #[UniqueEntity(fields: ['client', 'name'], message: 'A project with this name already exists for this client.')]
-#[ApiResource]
 class Project implements Stringable, TenantAwareInterface
 {
     use TenantAwareTrait;

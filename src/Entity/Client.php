@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Repository\ClientRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -30,7 +29,6 @@ use Symfony\Component\Uid\Ulid;
 #[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
 #[ORM\Table(name: Client::TABLE_NAME)]
 #[UniqueEntity(fields: ['name'], message: 'A client with this name already exists.')]
-#[ApiResource]
 class Client implements Stringable, TenantAwareInterface
 {
     use TenantAwareTrait;
