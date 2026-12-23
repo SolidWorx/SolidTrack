@@ -15,9 +15,10 @@ namespace App\Tests\Domain\Time;
 
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
-use App\Domain\Time\ConfiguredWorkspaceTimeSettings;
 use App\Domain\Time\PeriodIntent;
 use App\Domain\Time\TimeContext;
+use App\Domain\Workspace\DoctrineWorkspaceTimeSettings;
+use App\Domain\Workspace\WorkspaceSetup;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntrySource;
@@ -25,12 +26,11 @@ use App\Tests\Support\CreatesWorkspaceData;
 use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use Carbon\WeekDay;
-use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
 
 #[CoversClass(TimeContext::class)]
-#[CoversClass(ConfiguredWorkspaceTimeSettings::class)]
+#[CoversClass(DoctrineWorkspaceTimeSettings::class)]
 final class TimeContextTest extends WorkspaceTestCase
 {
     use CreatesWorkspaceData;
@@ -81,13 +81,27 @@ final class TimeContextTest extends WorkspaceTestCase
         self::assertSame($thisWeek->end->format('c'), $context->week(1)->start->format('c'));
     }
 
-    public function testTheWorkspaceWeekStartIsReadFromConfiguration(): void
+    public function testTheWorkspaceTimezoneAndWeekStartComeFromItsSettings(): void
     {
-        self::assertSame(WeekDay::Sunday, new ConfiguredWorkspaceTimeSettings('Asia/Kolkata', 'Sunday')->weekStart());
-        self::assertSame('Asia/Kolkata', new ConfiguredWorkspaceTimeSettings('Asia/Kolkata', 'monday')->timezone()->getName());
+        $settings = static::getContainer()->get(WorkspaceSetup::class)
+            ->ensureSettings($this->workspace);
+        $settings->setTimezone('Asia/Kolkata')
+            ->setWeekStart(7);
+        $this->workspace->setTimezone('Asia/Kolkata');
+        $this->entityManager()
+            ->flush();
+        $this->enterWorkspace($this->workspace);
 
-        $this->expectException(InvalidArgumentException::class);
-        new ConfiguredWorkspaceTimeSettings('Mars/Olympus_Mons');
+        $workspace = $this->context()
+            ->workspace();
+        self::assertSame('Asia/Kolkata', $workspace->timezone->getName());
+        self::assertSame(WeekDay::Sunday, $workspace->weekStart);
+
+        // Personal views follow the workspace week start too, and the timezone when the user has none.
+        $personal = $this->context()
+            ->personal($this->memberIn(null));
+        self::assertSame('Asia/Kolkata', $personal->timezone->getName());
+        self::assertSame(WeekDay::Sunday, $personal->weekStart);
     }
 
     /**

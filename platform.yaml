@@ -16,6 +16,7 @@ platform:
 
   multi_tenancy:
     enabled: true
+    roles: [owner, admin, manager, member]
     tenant_column:
       nullable: false
 

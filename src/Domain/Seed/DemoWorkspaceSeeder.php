@@ -28,6 +28,7 @@ use InvalidArgumentException;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use SolidWorx\Platform\PlatformBundle\Entity\UserTenant;
 use SolidWorx\Platform\PlatformBundle\Money\Money;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantManager;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -49,6 +50,13 @@ final readonly class DemoWorkspaceSeeder
     public const string PASSWORD = 'demo-password';
 
     private const int DEFAULT_SEED = 20260101;
+
+    /**
+     * The roles of the first members, in order: one admin and one manager, the rest are members.
+     *
+     * @var list<string>
+     */
+    private const array MEMBER_ROLES = ['admin', 'manager'];
 
     /**
      * @var list<array{string, string}>
@@ -125,13 +133,12 @@ final readonly class DemoWorkspaceSeeder
             $owner = $this->createUser('owner@demo-agency.test', 'Olivia', 'Owner');
             $team = [];
             for ($i = 1; $i <= $members; ++$i) {
-                // Roles arrive later; every member is a plain member for now.
                 $team[] = $this->createUser(sprintf('member%d@demo-agency.test', $i), 'Member', (string) $i);
             }
 
             $workspace = $this->workspaces->create(self::WORKSPACE_NAME, $owner);
-            foreach ($team as $member) {
-                $this->workspaces->addMember($workspace, $member);
+            foreach ($team as $index => $member) {
+                $this->workspaces->addMember($workspace, $member, self::MEMBER_ROLES[$index] ?? UserTenant::DEFAULT_ROLE);
             }
 
             $this->entityManager->flush();

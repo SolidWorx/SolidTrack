@@ -52,8 +52,8 @@ Every Doctrine migration in `migrations/` mutates the `Schema` object via the DB
 
 ## Architecture map
 
-- `src/Domain/` — business rules as services (workspace provisioning, demo seed); controllers, Live Components and API processors stay thin and call these
-- `src/Entity/` — Doctrine entities (`Client`, `Project`, `TimeEntry`, `User`).
+- `src/Domain/` — business rules as services (workspace provisioning, settings and member profiles, deactivation, demo seed); controllers, Live Components and API processors stay thin and call these
+- `src/Entity/` — Doctrine entities (`Client`, `Project`, `TimeEntry`, `User`, `WorkspaceSettings`, `MemberProfile`).
 - `src/Repository/` — Doctrine repositories extending `Platform\Repository\EntityRepository`.
 - `src/Controller/` — HTTP controllers extending `Platform\Controller\BaseController`. Mix of multi-action and invokable + `#[Template]` styles.
 - `src/Command/` — console commands extending `Platform\Console\Command`.
@@ -70,7 +70,16 @@ Every Doctrine migration in `migrations/` mutates the `Schema` object via the DB
 - A time entry stores its duration in whole seconds (`duration_seconds`, null while running). Change the times only through `TimeEntry::complete()` / `reschedule()` (or the date setters, which keep it in step); never write the duration by hand.
 - Clients, projects and tags are archived, never deleted while time refers to them (`App\Domain\Archive\ArchiveService`). Archived items stay out of pickers and default lists but remain in reports; new entries cannot use them. No ORM cascade reaches time entries, and the foreign keys are `ON DELETE RESTRICT`.
 - Totals are computed in SQL by `App\Domain\Report\ReportQuery`, never by loading entries and adding them up in PHP. Every group is split by rate and currency, so amounts are kept per currency and never summed across currencies. Running entries have no duration, so they are only added in PHP for the present period (`livePeriodTotals()`). Bind ULIDs with `UlidType::NAME`, one parameter each, never as a raw array.
-- Storage is UTC; every day, week, month or report range comes from `App\Domain\Time\PeriodResolver`, reached through `App\Domain\Time\TimeContext` (personal views: the user's timezone, falling back to the workspace's; team views: `TimeContext::workspace()`). Periods are half-open `[start, end)` in UTC, and so is `ReportScope`. Never call `startOfDay()`/`startOfWeek()`/`endOfDay()` or Twig's `|date` on stored times; templates use the platform `|user_datetime`/`|user_date`/`|user_time` filters and SolidTrack's `|duration` (`h:mm`). The workspace timezone and week start come from `WorkspaceTimeSettings` (configured: `platform.preferences.default_timezone`, `app.week_start`) until workspace settings exist.
+- Storage is UTC; every day, week, month or report range comes from `App\Domain\Time\PeriodResolver`, reached through `App\Domain\Time\TimeContext` (personal views: the user's timezone, falling back to the workspace's; team views: `TimeContext::workspace()`). Periods are half-open `[start, end)` in UTC, and so is `ReportScope`. Never call `startOfDay()`/`startOfWeek()`/`endOfDay()` or Twig's `|date` on stored times; templates use the platform `|user_datetime`/`|user_date`/`|user_time` filters and SolidTrack's `|duration` (`h:mm`). The workspace timezone and week start come from `WorkspaceTimeSettings`, read from the workspace's `WorkspaceSettings` row (`DoctrineWorkspaceTimeSettings`); a workspace without one (or no workspace in scope) gets UTC and Monday.
 - PHPUnit 13 with `dama/doctrine-test-bundle`: each test runs in a rolled-back transaction. `phpunit.xml.dist` sets `requireCoverageMetadata="true"` — new test classes need `#[CoversClass]`.
 - ECS enforces PSR-12 + Symplify sets and a **mandatory file header** (template in `ecs.php`). Every PHP file in `src/`, `tests/`, `migrations/` must start with `declare(strict_types=1);` and the header. Run `vendor/bin/ecs check --fix` before committing new files.
 - The platform UiBundle Twig globals: `ui_base_template` (the value of `ui.templates.base`) and `ui_app_name` (the value of `platform.name`). Security layouts (`@Ui/Layout/security.html.twig`) extend `ui_base_template` — so configuring `ui.templates.base: 'layouts/base.html.twig'` makes the login page inherit the app shell.
+
+## Workspace settings and members
+
+- Every workspace has one `WorkspaceSettings` row and every membership one `MemberProfile` row; `App\Domain\Workspace\WorkspaceSetup` creates both and every way into a workspace (onboarding, an accepted invitation, `WorkspaceProvisioner`) goes through it. Whether a member is deactivated is the platform membership's `deactivated_at`; the profile reads it rather than copying it.
+- Roles are `owner`, `admin`, `manager`, `member` (`platform.multi_tenancy.roles`). The settings page and the member profiles need `TENANT_ROLE_ADMIN` / `TENANT_MEMBERS_MANAGE`.
+- Deactivating a member keeps all their time; `MemberDeactivation` stops their running timer at the deactivation time. Users are never deleted while time refers to them (`time_entries.user_id` is `ON DELETE RESTRICT`). Show people with the `|member_label` filter so deactivated members read "(deactivated)".
+- Entry policies, rounding and locking are stored but not enforced yet.
+- `WorkspaceContext::isSolo()` is true when exactly one member is active; team UI hides itself then.
+- Tenant data is written with the workspace in scope (the platform's write guard); outside a request, persist it under `TenantManager::runAs()` or with no workspace in scope.

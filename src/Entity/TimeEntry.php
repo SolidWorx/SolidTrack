@@ -84,7 +84,7 @@ class TimeEntry implements Stringable, TenantAwareInterface
     private ?TimeEntrySource $source = null;
 
     #[ORM\ManyToOne(inversedBy: 'timeEntries')]
-    #[ORM\JoinColumn(nullable: false)]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'RESTRICT')]
     private ?User $user = null;
 
     /**
