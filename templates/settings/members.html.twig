@@ -1,0 +1,32 @@
+{% extends 'settings/layout.html.twig' %}
+
+{% block page_title %}{{ 'Member profiles'|trans }}{% endblock %}
+
+{% block settings_content %}
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-vcenter card-table">
+                <thead>
+                    <tr>
+                        <th>{{ 'Member'|trans }}</th>
+                        <th>{{ 'Role'|trans }}</th>
+                        <th>{{ 'Capacity'|trans }}</th>
+                        <th class="w-1"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for profile in profiles %}
+                        <tr>
+                            <td>{{ profile.user|member_label }}</td>
+                            <td>{{ profile.membership.role|capitalize }}</td>
+                            <td>{{ profile.capacitySecondsPerWeek|duration }}</td>
+                            <td><a href="{{ path('app_member_profile_edit', {id: profile.id}) }}" class="btn btn-sm">{{ 'Edit'|trans }}</a></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="4" class="text-secondary">{{ 'No members yet.'|trans }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}

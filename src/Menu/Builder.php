@@ -16,9 +16,15 @@ namespace App\Menu;
 use Knp\Menu\MenuItem;
 use SolidWorx\Platform\PlatformBundle\Attributes\Menu\MenuBuilder;
 use SolidWorx\Platform\PlatformBundle\Menu\Options;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
-final class Builder
+final readonly class Builder
 {
+    public function __construct(
+        private AuthorizationCheckerInterface $authorization
+    ) {
+    }
+
     #[MenuBuilder(name: 'sidebar')]
     public function sidebar(MenuItem $menu): void
     {
@@ -61,5 +67,15 @@ final class Builder
                 ->icon('tag')
                 ->build()
         );
+
+        if ($this->authorization->isGranted('TENANT_ROLE_ADMIN')) {
+            $menu->addChild(
+                'Settings',
+                Options::create()
+                    ->route('app_workspace_settings')
+                    ->icon('settings')
+                    ->build()
+            );
+        }
     }
 }

@@ -28,7 +28,7 @@ class User extends PlatformUser
     /**
      * @var Collection<int, TimeEntry>
      */
-    #[ORM\OneToMany(targetEntity: TimeEntry::class, mappedBy: 'user', orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: TimeEntry::class, mappedBy: 'user')]
     private Collection $timeEntries;
 
     public function __construct()

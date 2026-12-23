@@ -1,0 +1,89 @@
+{% extends 'settings/layout.html.twig' %}
+
+{% block page_title %}{{ 'Workspace settings'|trans }}{% endblock %}
+
+{% block settings_content %}
+    {{ form_start(form) }}
+    {{ form_errors(form) }}
+
+    <div class="card mb-4">
+        <div class="card-header"><h3 class="card-title">{{ 'General'|trans }}</h3></div>
+        <div class="card-body">
+            {{ form_row(form.name) }}
+            {{ form_row(form.currency) }}
+            <twig:Ui:Alert type="warning">
+                {{ 'Changing the currency only affects clients you create from now on. Existing clients keep their currency.'|trans }}
+            </twig:Ui:Alert>
+            {{ form_row(form.timezone) }}
+            {{ form_row(form.weekStart) }}
+            {{ form_row(form.entryMode) }}
+            {{ form_row(form.defaultBillable) }}
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><h3 class="card-title">{{ 'Time entry policies'|trans }}</h3></div>
+        <div class="card-body">
+            <p class="text-secondary">{{ 'Saved now, but not enforced yet.'|trans }}</p>
+            {{ form_row(form.policyRequireProject) }}
+            {{ form_row(form.policyRequireTask) }}
+            {{ form_row(form.policyRequireDescription) }}
+            {{ form_row(form.policyRequireTag) }}
+            {{ form_row(form.policyOverlap) }}
+            {{ form_row(form.policyFutureDays) }}
+            {{ form_row(form.policyMinSeconds) }}
+            {{ form_row(form.policyMaxDailySeconds) }}
+            {{ form_row(form.timerMaxSeconds) }}
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><h3 class="card-title">{{ 'Rates and rounding'|trans }}</h3></div>
+        <div class="card-body">
+            <p class="text-secondary">{{ 'Saved now, but not applied to entries yet.'|trans }}</p>
+            {{ form_row(form.defaultRateMinor) }}
+            {{ form_widget(form.rounding) }}
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><h3 class="card-title">{{ 'Locking'|trans }}</h3></div>
+        <div class="card-body">
+            <p class="text-secondary">{{ 'Saved now, but not enforced yet.'|trans }}</p>
+            {{ form_row(form.lockDate) }}
+            {{ form_row(form.autoLockAfterDays) }}
+        </div>
+        <div class="card-footer d-flex">
+            <button class="btn btn-primary ms-auto">
+                {{ ux_icon('tabler:device-floppy', {class: 'icon'}) }}
+                {{ 'Save'|trans }}
+            </button>
+        </div>
+    </div>
+    {{ form_end(form) }}
+
+    {% if is_tenant_role('owner') %}
+        <twig:Ui:Card title="{{ 'Danger zone'|trans }}" icon="tabler:alert-triangle">
+            <twig:block name="body">
+                <div class="list-group list-group-flush">
+                    <twig:Ui:SettingRow
+                        icon="tabler:user-star"
+                        iconColor="danger"
+                        title="{{ 'Transfer ownership'|trans }}"
+                        description="{{ 'Make another member the owner of this workspace.'|trans }}"
+                    >
+                        <a href="{{ path('solidworx_platform_tenant_members') }}" class="btn btn-outline-danger">{{ 'Choose a member'|trans }}</a>
+                    </twig:Ui:SettingRow>
+                    <twig:Ui:SettingRow
+                        icon="tabler:trash"
+                        iconColor="danger"
+                        title="{{ 'Delete workspace'|trans }}"
+                        description="{{ 'Deleting a workspace is not available yet.'|trans }}"
+                    >
+                        <span class="btn btn-outline-danger disabled" aria-disabled="true">{{ 'Not available yet'|trans }}</span>
+                    </twig:Ui:SettingRow>
+                </div>
+            </twig:block>
+        </twig:Ui:Card>
+    {% endif %}
+{% endblock %}

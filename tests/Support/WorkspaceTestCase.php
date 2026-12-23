@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Domain\Workspace\WorkspaceSetup;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -74,16 +75,24 @@ abstract class WorkspaceTestCase extends WebTestCase
             }
         } while (! $usable);
 
+        $this->withoutTenantScope(function () use ($workspace, $em): void {
+            $setup = static::getContainer()->get(WorkspaceSetup::class);
+            \assert($setup instanceof WorkspaceSetup);
+            $setup->ensureSettings($workspace);
+            $em->flush();
+        });
+
         return $workspace;
     }
 
     /**
      * Creates an enabled, verified user and makes them a member of the workspace.
      *
-     * The role is the Symfony security role the member signs in with (for example
-     * ROLE_USER or ROLE_ADMIN); the platform does not model a per-workspace role.
+     * `$role` is the Symfony security role the member signs in with (for example ROLE_USER or
+     * ROLE_ADMIN); `$workspaceRole` is their role in the workspace (owner, admin, manager or member).
+     * The member gets a profile with the defaults.
      */
-    protected function createMember(Tenant $workspace, string $role = 'ROLE_USER'): User
+    protected function createMember(Tenant $workspace, string $role = 'ROLE_USER', string $workspaceRole = 'member'): User
     {
         ++$this->sequence;
 
@@ -96,8 +105,16 @@ abstract class WorkspaceTestCase extends WebTestCase
 
         $em = $this->entityManager();
         $em->persist($user);
-        $em->persist(new UserTenant($user, $workspace));
+        $membership = new UserTenant($user, $workspace, $workspaceRole);
+        $em->persist($membership);
         $em->flush();
+
+        $this->withoutTenantScope(function () use ($membership, $em): void {
+            $setup = static::getContainer()->get(WorkspaceSetup::class);
+            \assert($setup instanceof WorkspaceSetup);
+            $setup->ensureProfile($membership);
+            $em->flush();
+        });
 
         $this->memberships[(string) $user->getId()] = $workspace;
 
@@ -152,6 +169,24 @@ abstract class WorkspaceTestCase extends WebTestCase
         \assert($context instanceof TenantContext);
 
         $context->push($workspace);
+    }
+
+    /**
+     * Runs the callback with no workspace in scope, so data for any workspace can be written
+     * whatever the test has entered.
+     */
+    private function withoutTenantScope(callable $callback): void
+    {
+        $context = static::getContainer()->get(TenantContext::class);
+        \assert($context instanceof TenantContext);
+
+        $context->push(null);
+
+        try {
+            $callback();
+        } finally {
+            $context->pop();
+        }
     }
 
     private function tenantSessionKey(): string

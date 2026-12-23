@@ -17,6 +17,7 @@ use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
+use App\Entity\User;
 use App\Tests\Support\CreatesWorkspaceData;
 use App\Tests\Support\WorkspaceTestCase;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
@@ -30,6 +31,7 @@ use Symfony\Bridge\Doctrine\Types\UlidType;
 #[CoversClass(Project::class)]
 #[CoversClass(Tag::class)]
 #[CoversClass(TimeEntry::class)]
+#[CoversClass(User::class)]
 final class ArchiveConstraintsTest extends WorkspaceTestCase
 {
     use CreatesWorkspaceData;
@@ -92,6 +94,26 @@ final class ArchiveConstraintsTest extends WorkspaceTestCase
             ->getConnection()
             ->fetchOne('SELECT COUNT(*) FROM time_entry_tags');
         self::assertEquals(0, $links);
+    }
+
+    public function testDeletingAUserWithTimeEntriesFails(): void
+    {
+        $workspace = $this->createWorkspace();
+        $member = $this->createMember($workspace);
+        $this->createCompletedEntryIn($workspace, $member, $this->createProjectIn($workspace));
+
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+
+        $this->deleteRow(User::TABLE_NAME, $member->getId());
+    }
+
+    public function testAUserWithoutTimeCanStillBeDeletedFromTheDatabase(): void
+    {
+        $workspace = $this->createWorkspace();
+        $member = $this->createMember($workspace);
+        $this->entityManager()->getConnection()->executeStatement('DELETE FROM platform_user_tenant WHERE 1=1');
+
+        self::assertSame(1, $this->deleteRow(User::TABLE_NAME, $member->getId()));
     }
 
     public function testAnUnusedProjectCanBeDeletedFromTheDatabase(): void

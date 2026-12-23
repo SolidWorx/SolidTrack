@@ -1,0 +1,20 @@
+{% extends 'settings/layout.html.twig' %}
+
+{% block page_title %}{{ profile.user|member_label }}{% endblock %}
+
+{% block settings_content %}
+    {{ form_start(form) }}
+    <div class="card">
+        <div class="card-body">
+            {{ form_widget(form) }}
+        </div>
+        <div class="card-footer d-flex">
+            <a href="{{ path('app_member_profile_index') }}" class="btn">{{ 'Cancel'|trans }}</a>
+            <button class="btn btn-primary ms-auto">
+                {{ ux_icon('tabler:device-floppy', {class: 'icon'}) }}
+                {{ 'Save'|trans }}
+            </button>
+        </div>
+    </div>
+    {{ form_end(form) }}
+{% endblock %}
