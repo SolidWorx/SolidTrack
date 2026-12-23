@@ -10,11 +10,6 @@ jobs:
 
     timeout-minutes: 5
 
-    strategy:
-      matrix:
-        php-version:
-          - 8.2
-
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -24,7 +19,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           coverage: "none"
-          php-version: "${{ matrix.php-version }}"
+          php-version-file: ".php-version"
           extensions: intl, ctype, iconv
 
       - name: "Set up problem matchers for PHP"

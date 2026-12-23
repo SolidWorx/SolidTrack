@@ -4,7 +4,7 @@ on: [ pull_request ]
 
 jobs:
   unit:
-    name: Unit ( ${{ matrix.database.name }} )
+    name: Unit ( ${{ matrix.database.name }} - ${{ matrix.php-version }} )
 
     runs-on: ubuntu-latest
 
@@ -21,6 +21,10 @@ jobs:
           - name: MySQL 8
             url: 'mysql://root:app@127.0.0.1:3306/solidtrack?serverVersion=8.0&charset=utf8mb4'
             service: mysql
+        php-version:
+          - 8.4
+          - 8.5
+          - 8.6
       fail-fast: false
 
     env:
@@ -54,7 +58,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           coverage: none
-          php-version: '8.4'
+          php-version: '${{ matrix.php-version }}'
           extensions: intl, ctype, iconv, pdo_sqlite, pdo_pgsql, pdo_mysql
 
       - name: "Set up problem matchers for PHP"
@@ -103,7 +107,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           coverage: xdebug
-          php-version: '8.4'
+          php-version: '${{ matrix.php-version }}'
           extensions: intl, ctype, iconv
 
       - name: "Set up problem matchers for PHP"
