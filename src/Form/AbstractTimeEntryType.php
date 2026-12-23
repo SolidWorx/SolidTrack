@@ -16,6 +16,9 @@ namespace App\Form;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
+use App\Repository\ProjectRepository;
+use App\Repository\TagRepository;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -52,6 +55,10 @@ abstract class AbstractTimeEntryType extends AbstractType
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        $entry = $options['data'] ?? null;
+        $keepProject = $entry instanceof TimeEntry && $entry->getProject() instanceof Project ? [$entry->getProject()] : [];
+        $keepTags = $entry instanceof TimeEntry ? $entry->getTags() : [];
+
         $builder
             ->add(
                 'description',
@@ -67,6 +74,8 @@ abstract class AbstractTimeEntryType extends AbstractType
                 EntityType::class,
                 [
                     'class' => Project::class,
+                    // Archived projects are not offered, except the one an open entry is already on.
+                    'query_builder' => static fn (ProjectRepository $repository): QueryBuilder => $repository->pickerQueryBuilder($keepProject),
                     'choice_label' => static fn (Project $project): string => sprintf(
                         '<span class="d-inline-block rounded-circle me-2" style="width: 10px; height: 10px; background-color: %s;"></span>%s',
                         htmlspecialchars($project->getColor(), \ENT_QUOTES),
@@ -84,6 +93,7 @@ abstract class AbstractTimeEntryType extends AbstractType
                 EntityType::class,
                 [
                     'class' => Tag::class,
+                    'query_builder' => static fn (TagRepository $repository): QueryBuilder => $repository->pickerQueryBuilder($keepTags),
                     'choice_label' => static fn (Tag $tag): string => sprintf(
                         '<span class="status-dot align-middle me-2" style="--tblr-status-color: %s"></span>%s',
                         htmlspecialchars($tag->getColor(), \ENT_QUOTES),

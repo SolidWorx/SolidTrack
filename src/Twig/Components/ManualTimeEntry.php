@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Archive\ArchiveException;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntrySource;
@@ -92,7 +93,7 @@ final class ManualTimeEntry extends AbstractController
     {
         $map = [];
 
-        foreach ($this->projectRepository->findAll() as $project) {
+        foreach ($this->projectRepository->listing() as $project) {
             $clientId = $project->getClient()?->getId();
 
             if ($clientId !== null) {
@@ -145,6 +146,11 @@ final class ManualTimeEntry extends AbstractController
         /** @var TimeEntry $entry */
         $entry = $this->getForm()
             ->getData();
+        $archived = $entry->archivedItemNames();
+        if ($archived !== []) {
+            throw ArchiveException::archivedItems($archived);
+        }
+
         $entry
             ->setUser($user)
             ->setStatus(TimeEntryStatus::COMPLETED)

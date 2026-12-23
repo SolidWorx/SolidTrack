@@ -24,6 +24,7 @@ use App\Form\AbstractTimeEntryType;
 use App\Repository\TimeEntryRepository;
 use App\Tests\Support\WorkspaceTestCase;
 use App\Twig\Components\ManualTimeEntry;
+use Carbon\CarbonImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -116,6 +117,39 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
             ->first();
         self::assertInstanceOf(Tag::class, $firstTag);
         self::assertSame($tag->getName(), $firstTag->getName());
+    }
+
+    public function testSaveRejectsAnArchivedProjectAndTag(): void
+    {
+        $user = $this->createMember($this->workspace);
+        $project = $this->createProject('Old site');
+        $project->archive();
+        $tag = $this->createTag('manual-archived-' . bin2hex(random_bytes(4)));
+        $tag->archive(CarbonImmutable::now());
+        $this->em->flush();
+
+        $this->authenticate($user);
+        $this->component->formValues = $this->formValues([
+            'project' => (string) $project->getId(),
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T11:30',
+        ]);
+
+        try {
+            $this->component->save();
+            self::fail('An archived project must be refused.');
+        } catch (UnprocessableEntityHttpException) {
+            self::assertSame([], $this->repository->findBy(['user' => $user]));
+        }
+
+        $this->component->formValues = $this->formValues([
+            'tags' => [(string) $tag->getId()],
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T11:30',
+        ]);
+
+        $this->expectException(UnprocessableEntityHttpException::class);
+        $this->component->save();
     }
 
     public function testSaveCapturesAnEntryWithoutAProjectOrDescription(): void

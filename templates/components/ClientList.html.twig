@@ -2,7 +2,11 @@
     <div class="card">
         <div class="card-header">
             <h3 class="card-title">{{ 'All clients'|trans }}</h3>
-            <div class="card-actions">
+            <div class="card-actions d-flex align-items-center gap-3">
+                <label class="form-check mb-0">
+                    <input type="checkbox" class="form-check-input" data-model="showArchived" {{ showArchived ? 'checked' : '' }}>
+                    <span class="form-check-label">{{ 'Show archived'|trans }}</span>
+                </label>
                 <div class="nav nav-segmented" role="group" aria-label="{{ 'Time window'|trans }}">
                     {% for opt in periodOptions %}
                         <label class="nav-link{{ period == opt.value ? ' active' : '' }}">
@@ -30,7 +34,10 @@
                     {% for row in rows %}
                         {% set s = row.summary %}
                         <tr>
-                            <td>{{ row.client.name }}</td>
+                            <td>
+                                {{ row.client.name }}
+                                {% if row.client.archived %}<span class="badge bg-secondary-lt ms-2">{{ 'Archived'|trans }}</span>{% endif %}
+                            </td>
                             <td>{{ row.client.currency }}</td>
                             <td class="text-end">{{ row.client.projects|length }}</td>
                             <td class="text-end font-monospace text-tabular">
@@ -65,7 +72,7 @@
                                         {{ ux_icon('tabler:pencil', {class: 'icon'}) }}
                                         {{ 'Edit'|trans }}
                                     </a>
-                                    {{ include('client/_delete_form.html.twig', {'client': row.client}) }}
+                                    {{ include('components/_archive_actions.html.twig', {'kind': 'client', 'item': row.client, 'usage': row.usage}) }}
                                 </div>
                             </td>
                         </tr>

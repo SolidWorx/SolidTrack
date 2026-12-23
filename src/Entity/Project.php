@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Enum\ProjectStatus;
 use App\Repository\ProjectRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -45,7 +46,7 @@ class Project implements Stringable, TenantAwareInterface
     private Ulid $id;
 
     #[ORM\ManyToOne(inversedBy: 'projects')]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'RESTRICT')]
     private ?Client $client = null;
 
     #[ORM\Column()]
@@ -59,10 +60,13 @@ class Project implements Stringable, TenantAwareInterface
     #[Assert\CssColor(formats: Assert\CssColor::HEX_LONG)]
     private string $color = self::DEFAULT_COLOR;
 
+    #[ORM\Column(length: 20, enumType: ProjectStatus::class, options: ['default' => 'active'])]
+    private ProjectStatus $status = ProjectStatus::Active;
+
     /**
      * @var Collection<int, TimeEntry>
      */
-    #[ORM\OneToMany(targetEntity: TimeEntry::class, mappedBy: 'project', cascade: ['remove'])]
+    #[ORM\OneToMany(targetEntity: TimeEntry::class, mappedBy: 'project')]
     private Collection $timeEntries;
 
     public function __construct()
@@ -117,6 +121,30 @@ class Project implements Stringable, TenantAwareInterface
     public function setColor(string $color): static
     {
         $this->color = $color;
+
+        return $this;
+    }
+
+    public function getStatus(): ProjectStatus
+    {
+        return $this->status;
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->status === ProjectStatus::Archived;
+    }
+
+    public function archive(): static
+    {
+        $this->status = ProjectStatus::Archived;
+
+        return $this;
+    }
+
+    public function restore(): static
+    {
+        $this->status = ProjectStatus::Active;
 
         return $this;
     }

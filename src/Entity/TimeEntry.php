@@ -52,7 +52,7 @@ class TimeEntry implements Stringable, TenantAwareInterface
     private Ulid $id;
 
     #[ORM\ManyToOne(inversedBy: 'timeEntries')]
-    #[ORM\JoinColumn(onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(onDelete: 'RESTRICT')]
     private ?Project $project = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
@@ -102,7 +102,7 @@ class TimeEntry implements Stringable, TenantAwareInterface
     #[ORM\ManyToMany(targetEntity: Tag::class)]
     #[ORM\JoinTable(name: 'time_entry_tags')]
     #[ORM\JoinColumn(name: 'time_entry_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
-    #[ORM\InverseJoinColumn(name: 'tag_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'tag_id', referencedColumnName: 'id', onDelete: 'RESTRICT')]
     private Collection $tags;
 
     public function __construct()
@@ -295,6 +295,32 @@ class TimeEntry implements Stringable, TenantAwareInterface
         }
 
         return $this;
+    }
+
+    /**
+     * Names of the archived project, client and tags this entry points at.
+     *
+     * @return list<string>
+     */
+    public function archivedItemNames(): array
+    {
+        $names = [];
+        if ($this->project?->isArchived() === true) {
+            $names[] = $this->project->getName();
+        }
+
+        $client = $this->project?->getClient();
+        if ($client?->isArchived() === true) {
+            $names[] = $client->getName() ?? '';
+        }
+
+        foreach ($this->tags as $tag) {
+            if ($tag->isArchived()) {
+                $names[] = $tag->getName();
+            }
+        }
+
+        return array_values(array_unique($names));
     }
 
     public function removeTag(Tag $tag): static

@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Domain\Archive\ArchiveException;
+use App\Domain\Archive\ArchiveService;
 use App\Entity\Client;
 use App\Form\ClientType;
 use App\Repository\ClientRepository;
@@ -21,10 +23,17 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route(path: '/clients')]
 final class ClientController extends BaseController
 {
+    public function __construct(
+        private readonly ArchiveService $archiveService,
+        private readonly TranslatorInterface $translator,
+    ) {
+    }
+
     #[Route(path: '/', name: 'app_client_index', methods: ['GET'])]
     public function index(): Response
     {
@@ -68,11 +77,37 @@ final class ClientController extends BaseController
         ]);
     }
 
+    #[Route(path: '/{id}/archive', name: 'app_client_archive', methods: ['POST'])]
+    public function archive(Request $request, Client $client): RedirectResponse
+    {
+        if ($this->isCsrfTokenValid('archive' . $client->getId(), $request->getPayload()->getString('_token'))) {
+            $this->archiveService->archiveClient($client);
+            $this->addFlash('success', $this->translator->trans('%name% was archived.', ['%name%' => (string) $client]));
+        }
+
+        return $this->redirectToRoute('app_client_index', [], Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route(path: '/{id}/restore', name: 'app_client_restore', methods: ['POST'])]
+    public function restore(Request $request, Client $client): RedirectResponse
+    {
+        if ($this->isCsrfTokenValid('restore' . $client->getId(), $request->getPayload()->getString('_token'))) {
+            $this->archiveService->restoreClient($client);
+            $this->addFlash('success', $this->translator->trans('%name% was restored.', ['%name%' => (string) $client]));
+        }
+
+        return $this->redirectToRoute('app_client_index', [], Response::HTTP_SEE_OTHER);
+    }
+
     #[Route(path: '/{id}/delete', name: 'app_client_delete', methods: ['POST'])]
-    public function delete(Request $request, Client $client, ClientRepository $clientRepository): RedirectResponse
+    public function delete(Request $request, Client $client): RedirectResponse
     {
         if ($this->isCsrfTokenValid('delete' . $client->getId(), $request->getPayload()->getString('_token'))) {
-            $clientRepository->remove($client);
+            try {
+                $this->archiveService->deleteClient($client);
+            } catch (ArchiveException) {
+                $this->addFlash('danger', $this->translator->trans('%name% has time entries, so it cannot be deleted. Archive it instead.', ['%name%' => (string) $client]));
+            }
         }
 
         return $this->redirectToRoute('app_client_index', [], Response::HTTP_SEE_OTHER);

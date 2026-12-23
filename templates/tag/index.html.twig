@@ -14,6 +14,16 @@
 
 {% block content %}
     <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">{{ 'All tags'|trans }}</h3>
+            <div class="card-actions">
+                {% if showArchived %}
+                    <a href="{{ path('app_tag_index') }}" class="btn btn-sm">{{ 'Hide archived'|trans }}</a>
+                {% else %}
+                    <a href="{{ path('app_tag_index', {'archived': 1}) }}" class="btn btn-sm">{{ 'Show archived'|trans }}</a>
+                {% endif %}
+            </div>
+        </div>
         <div class="table-responsive">
             <table class="table table-vcenter card-table">
                 <thead>
@@ -28,6 +38,7 @@
                             <td>
                                 <span class="status-dot align-middle me-2" style="--tblr-status-color: {{ tag.color }}" aria-label="{{ tag.color }}"></span>
                                 {{ tag.name }}
+                                {% if tag.archived %}<span class="badge bg-secondary-lt ms-2">{{ 'Archived'|trans }}</span>{% endif %}
                             </td>
                             <td>
                                 <div class="btn-list flex-nowrap">
@@ -35,7 +46,7 @@
                                         {{ ux_icon('tabler:pencil', {class: 'icon'}) }}
                                         {{ 'Edit'|trans }}
                                     </a>
-                                    {{ include('tag/_delete_form.html.twig', {tag: tag}) }}
+                                    {{ include('components/_archive_actions.html.twig', {'kind': 'tag', 'item': tag, 'usage': usage[tag.id ~ '']}) }}
                                 </div>
                             </td>
                         </tr>

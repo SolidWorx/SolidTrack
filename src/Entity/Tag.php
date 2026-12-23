@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\TagRepository;
+use Carbon\CarbonImmutable;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
@@ -57,6 +59,9 @@ class Tag implements Stringable, TenantAwareInterface
     #[Assert\CssColor(formats: Assert\CssColor::HEX_LONG)]
     private string $color = self::DEFAULT_COLOR;
 
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?CarbonImmutable $archivedAt = null;
+
     public function getId(): ?Ulid
     {
         return $this->id;
@@ -87,6 +92,30 @@ class Tag implements Stringable, TenantAwareInterface
     public function setColor(string $color): static
     {
         $this->color = $color;
+
+        return $this;
+    }
+
+    public function getArchivedAt(): ?CarbonImmutable
+    {
+        return $this->archivedAt;
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archivedAt instanceof CarbonImmutable;
+    }
+
+    public function archive(CarbonImmutable $at): static
+    {
+        $this->archivedAt ??= $at;
+
+        return $this;
+    }
+
+    public function restore(): static
+    {
+        $this->archivedAt = null;
 
         return $this;
     }

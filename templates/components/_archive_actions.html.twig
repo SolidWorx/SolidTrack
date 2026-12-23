@@ -1,0 +1,102 @@
+{#
+    Archive, restore and delete controls for a client, project or tag.
+
+    kind:  'client', 'project' or 'tag'
+    item:  the entity
+    usage: App\Domain\Archive\ItemUsage for the item
+#}
+{% set archive_modal_id = kind ~ '-archive-' ~ item.id %}
+{% set delete_modal_id = kind ~ '-delete-' ~ item.id %}
+{% set entry_count = usage.entries|format_number %}
+
+{% if item.archived %}
+    <form method="post" action="{{ path('app_' ~ kind ~ '_restore', {'id': item.id}) }}" class="d-inline">
+        <input type="hidden" name="_token" value="{{ csrf_token('restore' ~ item.id) }}">
+        <button type="submit" class="btn btn-sm">
+            {{ ux_icon('tabler:archive-off', {class: 'icon'}) }}
+            {{ 'Restore'|trans }}
+        </button>
+    </form>
+{% else %}
+    <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#{{ archive_modal_id }}">
+        {{ ux_icon('tabler:archive', {class: 'icon'}) }}
+        {{ 'Archive'|trans }}
+    </button>
+
+    <twig:Ui:Modal id="{{ archive_modal_id }}" :title="(kind == 'client' ? 'Archive client' : (kind == 'project' ? 'Archive project' : 'Archive tag'))|trans" :centered="true">
+        <p>
+            {% if kind == 'client' %}
+                {{ 'Archive the client %name%? Its projects are archived with it.'|trans({'%name%': item.name}) }}
+            {% elseif kind == 'project' %}
+                {{ 'Archive the project %name%?'|trans({'%name%': item.name}) }}
+            {% else %}
+                {{ 'Archive the tag %name%?'|trans({'%name%': item.name}) }}
+            {% endif %}
+        </p>
+        <p class="text-secondary mb-0">{{ 'It is hidden from the pickers and lists. Its time stays in reports, and you can restore it at any time.'|trans }}</p>
+        {% if usage.used %}
+            <div class="alert alert-info mt-3 mb-0">
+                {% if kind == 'client' %}
+                    {{ (usage.entries == 1
+                        ? 'This client has %count% time entry (%hours% h) across its projects. Archive it instead of deleting it.'
+                        : 'This client has %count% time entries (%hours% h) across its projects. Archive it instead of deleting it.'
+                    )|trans({'%count%': entry_count, '%hours%': usage.hours|format_number}) }}
+                {% elseif kind == 'project' %}
+                    {{ (usage.entries == 1
+                        ? 'This project has %count% time entry (%hours% h). Archive it instead of deleting it.'
+                        : 'This project has %count% time entries (%hours% h). Archive it instead of deleting it.'
+                    )|trans({'%count%': entry_count, '%hours%': usage.hours|format_number}) }}
+                {% else %}
+                    {{ (usage.entries == 1
+                        ? 'This tag is used on %count% time entry (%hours% h). Archive it instead of deleting it.'
+                        : 'This tag is used on %count% time entries (%hours% h). Archive it instead of deleting it.'
+                    )|trans({'%count%': entry_count, '%hours%': usage.hours|format_number}) }}
+                {% endif %}
+            </div>
+        {% endif %}
+
+        <twig:block name="footer">
+            <button type="button" class="btn" data-bs-dismiss="modal">{{ 'Cancel'|trans }}</button>
+            <form method="post" action="{{ path('app_' ~ kind ~ '_archive', {'id': item.id}) }}" class="d-inline">
+                <input type="hidden" name="_token" value="{{ csrf_token('archive' ~ item.id) }}">
+                <button type="submit" class="btn btn-primary">
+                    {{ ux_icon('tabler:archive', {class: 'icon'}) }}
+                    {{ 'Archive'|trans }}
+                </button>
+            </form>
+        </twig:block>
+    </twig:Ui:Modal>
+{% endif %}
+
+{% if not usage.used %}
+    <button type="button" class="btn btn-sm text-danger" data-bs-toggle="modal" data-bs-target="#{{ delete_modal_id }}">
+        {{ ux_icon('tabler:trash', {class: 'icon'}) }}
+        {{ 'Delete'|trans }}
+    </button>
+
+    <twig:Ui:Modal id="{{ delete_modal_id }}" :title="(kind == 'client' ? 'Delete client' : (kind == 'project' ? 'Delete project' : 'Delete tag'))|trans" status="danger" :centered="true">
+        <p>
+            {% if kind == 'client' %}
+                {{ 'Delete the client %name%?'|trans({'%name%': item.name}) }}
+            {% elseif kind == 'project' %}
+                {{ 'Delete the project %name%?'|trans({'%name%': item.name}) }}
+            {% else %}
+                {{ 'Delete the tag %name%?'|trans({'%name%': item.name}) }}
+            {% endif %}
+        </p>
+        <p class="text-secondary mb-0">
+            {{ (kind == 'client' ? 'It has no time entries. The client and its projects are removed for good.' : 'It has no time entries. It is removed for good.')|trans }}
+        </p>
+
+        <twig:block name="footer">
+            <button type="button" class="btn" data-bs-dismiss="modal">{{ 'Cancel'|trans }}</button>
+            <form method="post" action="{{ path('app_' ~ kind ~ '_delete', {'id': item.id}) }}" class="d-inline">
+                <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ item.id) }}">
+                <button type="submit" class="btn btn-danger">
+                    {{ ux_icon('tabler:trash', {class: 'icon'}) }}
+                    {{ 'Delete'|trans }}
+                </button>
+            </form>
+        </twig:block>
+    </twig:Ui:Modal>
+{% endif %}

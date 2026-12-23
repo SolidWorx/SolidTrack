@@ -94,6 +94,27 @@ final class UserActivityResumeTest extends WorkspaceTestCase
         self::assertSame(TimeEntryStatus::COMPLETED, $refreshed?->getStatus());
     }
 
+    public function testResumeIsRefusedForAnEntryOnAnArchivedProject(): void
+    {
+        $user = $this->createMember($this->workspace);
+        $project = $this->createProject('Website');
+        $original = $this->createEntry($user, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00');
+        $project->archive();
+        $this->flushInWorkspace();
+
+        $this->loginAs($this->browser, $user);
+        $response = $this->createLiveComponent('UserActivity')
+            ->actingAs($user)
+            ->call('resumeEntry', [
+                'id' => (string) $original->getId(),
+            ])
+            ->response();
+
+        self::assertTrue($response->isRedirect());
+        $running = $this->inWorkspace($this->workspace, fn (): ?TimeEntry => $this->repository()->findActiveTrackersForUser($user));
+        self::assertNull($running);
+    }
+
     public function testResumeStopsATimerThatIsAlreadyRunning(): void
     {
         $user = $this->createMember($this->workspace);
