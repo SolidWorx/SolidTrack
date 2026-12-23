@@ -69,7 +69,7 @@ final class CreateUserCommand extends Command
     {
         $this
             ->addArgument('email', InputArgument::REQUIRED, 'Email address of the user')
-            ->addOption('workspace', mode: InputOption::VALUE_REQUIRED, description: 'Name of the workspace to create, or to join if it already exists (defaults to a personal workspace)')
+            ->addOption('workspace', mode: InputOption::VALUE_REQUIRED, description: 'Name of the workspace to create, or to join if it already exists (defaults to a new personal workspace)')
             ->addOption('password-stdin', mode: InputOption::VALUE_NONE, description: 'Read the password from standard input instead of prompting')
         ;
     }
@@ -107,9 +107,14 @@ final class CreateUserCommand extends Command
         }
 
         $workspaceName = $this->io->getOption('workspace');
-        $workspaceName = is_string($workspaceName) && trim($workspaceName) !== ''
-            ? trim($workspaceName)
-            : sprintf("%s's workspace", explode('@', $email)[0]);
+        $workspaceName = is_string($workspaceName) ? trim($workspaceName) : '';
+
+        // Only a workspace that was asked for by name may be joined: the default name is not unique
+        // to one person (john@a.test and john@b.test share it), so it always gets a new workspace.
+        $mayJoin = $workspaceName !== '';
+        if (! $mayJoin) {
+            $workspaceName = sprintf("%s's workspace", explode('@', $email)[0]);
+        }
 
         $user = new User();
         $user
@@ -120,10 +125,10 @@ final class CreateUserCommand extends Command
         $user->setPassword($this->passwordHasher->hashPassword($user, $password));
 
         $created = false;
-        $this->entityManager->wrapInTransaction(function () use ($user, $workspaceName, &$created): void {
+        $this->entityManager->wrapInTransaction(function () use ($user, $workspaceName, $mayJoin, &$created): void {
             $this->entityManager->persist($user);
 
-            $workspace = $this->workspaces->findByName($workspaceName);
+            $workspace = $mayJoin ? $this->workspaces->findByName($workspaceName) : null;
             if (! $workspace instanceof Tenant) {
                 $this->workspaces->create($workspaceName, $user);
                 $created = true;

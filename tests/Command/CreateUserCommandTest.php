@@ -86,6 +86,26 @@ final class CreateUserCommandTest extends KernelTestCase
         self::assertEquals($this->findUser('first@example.test')->getId(), $workspace->getCreatedById());
     }
 
+    public function testNeverJoinsAnotherPersonsWorkspaceByDefault(): void
+    {
+        $first = $this->tester();
+        $first->setInputs(['a-good-password', 'a-good-password']);
+        $first->execute(['email' => 'john@one.test']);
+
+        $second = $this->tester();
+        $second->setInputs(['another-password', 'another-password']);
+        $status = $second->execute(['email' => 'john@two.test']);
+
+        self::assertSame(Command::SUCCESS, $status);
+        self::assertStringContainsString('set as owner of the new', $second->getDisplay());
+
+        $firstWorkspace = $this->workspaces()
+            ->findByName("john's workspace");
+        self::assertNotNull($firstWorkspace);
+        self::assertEquals($this->findUser('john@one.test')->getId(), $firstWorkspace->getCreatedById());
+        self::assertFalse($this->memberships()->hasAccess($this->findUser('john@two.test'), $firstWorkspace));
+    }
+
     public function testRejectsADuplicateEmail(): void
     {
         $first = $this->tester();
