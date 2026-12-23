@@ -16,15 +16,15 @@ namespace App\Twig\Components;
 use App\Domain\Report\ReportDimension;
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
+use App\Domain\Time\PeriodIntent;
+use App\Domain\Time\TimeContext;
 use App\Entity\Project;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Repository\ProjectRepository;
 use App\Time\Duration;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
-use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Uid\Ulid;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
@@ -42,7 +42,7 @@ final class TopProjects extends AbstractController
     public function __construct(
         private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
-        private readonly ClockInterface $clock,
+        private readonly TimeContext $timeContext,
     ) {
     }
 
@@ -58,11 +58,8 @@ final class TopProjects extends AbstractController
     public function topProjects(): array
     {
         $user = $this->currentUser();
-        $now = CarbonImmutable::instance($this->clock->now());
-        $start = $now->startOfWeek();
-        $end = $now->endOfWeek();
-
-        $scope = new ReportScope($user, $start, $end);
+        $now = $this->timeContext->now();
+        $scope = ReportScope::forPeriod($user, $this->timeContext->period(PeriodIntent::ThisWeek));
 
         /** @var array<string, array{id: string, seconds: int}> $byProject */
         $byProject = [];

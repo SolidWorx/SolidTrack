@@ -24,6 +24,10 @@ final class Kernel extends BaseKernel
     {
         parent::boot();
 
+        // Storage only: Carbon's Doctrine types (config/packages/doctrine.yaml) read stored times
+        // in PHP's default timezone, so it must be UTC for stored times to read back as UTC.
+        // Nothing shown to people depends on it: days and weeks come from PeriodResolver in the
+        // user's timezone, and templates format times with the |user_* filters.
         date_default_timezone_set('UTC');
         mb_internal_encoding('UTF-8');
         ini_set('intl.default_locale', 'en_US');

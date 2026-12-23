@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Report;
 
+use App\Domain\Time\Period;
 use App\Entity\User;
 use App\Report\ReportFilter;
 use DateTimeInterface;
@@ -21,7 +22,8 @@ use Symfony\Component\Uid\Ulid;
 /**
  * Which of a user's completed time entries a report covers.
  *
- * Entries are matched on the time they started. Running entries never match: they have no duration yet.
+ * Entries are matched on the time they started, in the half-open interval `[from, to)`: an entry that
+ * starts exactly at `to` belongs to the next period. Running entries never match: they have no duration yet.
  */
 final readonly class ReportScope
 {
@@ -41,7 +43,12 @@ final readonly class ReportScope
 
     public static function fromFilter(User $user, ReportFilter $filter): self
     {
-        return new self($user, $filter->from, $filter->to, $filter->projectId, $filter->clientId, $filter->tagIds, $filter->billable);
+        return new self($user, $filter->period->start, $filter->period->end, $filter->projectId, $filter->clientId, $filter->tagIds, $filter->billable);
+    }
+
+    public static function forPeriod(User $user, ?Period $period): self
+    {
+        return new self($user, $period?->start, $period?->end);
     }
 
     public function between(?DateTimeInterface $from, ?DateTimeInterface $to): self

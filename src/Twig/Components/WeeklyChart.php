@@ -14,10 +14,14 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Chart\BillableChartFactory;
+use App\Chart\BillableTimeline;
 use App\Domain\Report\PeriodTotals;
 use App\Domain\Report\ReportDimension;
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
+use App\Domain\Time\Period;
+use App\Domain\Time\PeriodResolver;
+use App\Domain\Time\TimeContext;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use Carbon\CarbonImmutable;
@@ -46,6 +50,8 @@ final class WeeklyChart extends AbstractController
 
     public function __construct(
         private readonly ReportQuery $reportQuery,
+        private readonly TimeContext $timeContext,
+        private readonly PeriodResolver $periodResolver,
         private readonly ClockInterface $clock,
         private readonly BillableChartFactory $billableChartFactory,
     ) {
@@ -81,13 +87,15 @@ final class WeeklyChart extends AbstractController
     #[ExposeInTemplate(name: 'rangeLabel')]
     public function rangeLabel(): string
     {
-        [$start, $end] = $this->range();
+        $week = $this->week();
+        $start = $week->localStart();
+        $last = CarbonImmutable::createFromFormat('!Y-m-d', $week->toDate(), $week->timezone) ?? $start;
 
-        if ($start->month === $end->month) {
-            return $start->format('M j') . ' – ' . $end->format('j');
+        if ($start->month === $last->month) {
+            return $start->format('M j') . ' – ' . $last->format('j');
         }
 
-        return $start->format('M j') . ' – ' . $end->format('M j');
+        return $start->format('M j') . ' – ' . $last->format('M j');
     }
 
     /**
@@ -109,55 +117,29 @@ final class WeeklyChart extends AbstractController
     #[ExposeInTemplate(name: 'chart')]
     public function chart(): Chart
     {
-        [$start] = $this->range();
+        $week = $this->week();
+        $timeline = new BillableTimeline($week, $this->periodResolver, $this->timeContext->personal()->weekStart, 'D');
 
-        $billableSeconds = array_fill(0, 7, 0);
-        $nonBillableSeconds = array_fill(0, 7, 0);
-
-        // Days are cut in PHP: a day starts at midnight in the app's time zone, which SQL cannot portably do.
-        $points = [];
         foreach ($this->reportQuery->totals($this->scope(), ReportDimension::StartedAt) as $row) {
             if ($row->startedAt instanceof CarbonImmutable) {
-                $points[] = [$row->startedAt, $row->billable, $row->seconds];
+                $timeline->add($row->startedAt, $row->billable, $row->seconds);
             }
         }
 
-        $now = CarbonImmutable::instance($this->clock->now());
+        // The running timer's time so far counts on the day it started.
+        $now = $this->clock->now();
         $running = $this->reportQuery->runningEntryIn($this->scope(), $now);
         if ($running instanceof TimeEntry && $running->getStartedAt() instanceof CarbonImmutable) {
-            $points[] = [$running->getStartedAt(), $running->isBillable(), $running->elapsedSeconds($now) ?? 0];
+            $timeline->add($running->getStartedAt(), $running->isBillable(), $running->elapsedSeconds($now) ?? 0);
         }
 
-        foreach ($points as [$startedAt, $billable, $seconds]) {
-            $dayIndex = (int) $start->startOfDay()
-                ->diffInDays($startedAt->startOfDay(), absolute: false);
-            if ($dayIndex < 0 || $dayIndex > 6) {
-                continue;
-            }
-
-            if ($billable) {
-                $billableSeconds[$dayIndex] += $seconds;
-            } else {
-                $nonBillableSeconds[$dayIndex] += $seconds;
-            }
-        }
-
-        $labels = [];
-        $billable = [];
-        $nonBillable = [];
-        for ($i = 0; $i < 7; ++$i) {
-            $labels[] = $start->copy()->addDays($i)->format('D');
-            $billable[] = round($billableSeconds[$i] / 3600, 2);
-            $nonBillable[] = round($nonBillableSeconds[$i] / 3600, 2);
-        }
-
-        return $this->billableChartFactory->create($labels, $billable, $nonBillable);
+        return $this->billableChartFactory->create($timeline->labels(), $timeline->billableHours(), $timeline->nonBillableHours());
     }
 
     private function weekTotals(): PeriodTotals
     {
         $scope = $this->scope();
-        $now = CarbonImmutable::instance($this->clock->now());
+        $now = $this->clock->now();
 
         // The running timer counts in whichever week it started.
         return $this->reportQuery->livePeriodTotals($scope, $now);
@@ -165,19 +147,12 @@ final class WeeklyChart extends AbstractController
 
     private function scope(): ReportScope
     {
-        [$start, $end] = $this->range();
-
-        return new ReportScope($this->currentUser(), $start, $end);
+        return ReportScope::forPeriod($this->currentUser(), $this->week());
     }
 
-    /**
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
-     */
-    private function range(): array
+    private function week(): Period
     {
-        $base = CarbonImmutable::instance($this->clock->now())->addWeeks($this->weekOffset);
-
-        return [$base->startOfWeek(), $base->endOfWeek()];
+        return $this->timeContext->week($this->weekOffset);
     }
 
     private function currentUser(): User

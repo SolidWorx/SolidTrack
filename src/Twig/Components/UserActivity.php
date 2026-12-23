@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Domain\Archive\ArchiveException;
+use App\Domain\Time\PeriodIntent;
+use App\Domain\Time\TimeContext;
 use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
@@ -43,6 +45,7 @@ final class UserActivity extends AbstractController
         private readonly TimerService $timerService,
         private readonly TranslatorInterface $translator,
         private readonly ClockInterface $clock,
+        private readonly TimeContext $timeContext,
     ) {
     }
 
@@ -56,6 +59,9 @@ final class UserActivity extends AbstractController
         $groups = [];
 
         $user = $this->currentUser();
+        $today = $this->timeContext->period(PeriodIntent::Today);
+        $yesterday = $this->timeContext->period(PeriodIntent::Yesterday);
+
         foreach ($this->timeEntryRepository->findCompleteTrackersForUser($user) as $tracker) {
             $duration = $tracker->getDuration();
             $startedAt = $tracker->getStartedAt();
@@ -64,9 +70,9 @@ final class UserActivity extends AbstractController
             }
 
             $group = match (true) {
-                $startedAt->isToday() => $this->translator->trans('Today'),
-                $startedAt->isYesterday() => $this->translator->trans('Yesterday'),
-                default => $startedAt->format('D d M Y'),
+                $today->contains($startedAt) => $this->translator->trans('Today'),
+                $yesterday->contains($startedAt) => $this->translator->trans('Yesterday'),
+                default => $startedAt->setTimezone($today->timezone)->format('D d M Y'),
             };
 
             $groups[$group] ??= [

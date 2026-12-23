@@ -138,7 +138,7 @@ final class TimeEntryRepository extends EntityRepository
 
         return match (true) {
             $earliest instanceof DateTimeInterface => CarbonImmutable::instance($earliest),
-            is_string($earliest) && $earliest !== '' => CarbonImmutable::parse($earliest),
+            is_string($earliest) && $earliest !== '' => CarbonImmutable::parse($earliest, 'UTC'),
             default => null,
         };
     }

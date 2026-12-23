@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-use Carbon\CarbonImmutable;
+use App\Domain\Time\PeriodIntent;
 
 enum StatsPeriod: string
 {
@@ -31,14 +31,14 @@ enum StatsPeriod: string
     }
 
     /**
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null Null means "no date filter" (all time).
+     * The period to resolve (see TimeContext::period()), or null for "no date filter" (all time).
      */
-    public function range(CarbonImmutable $now): ?array
+    public function intent(): ?PeriodIntent
     {
         return match ($this) {
             self::AllTime => null,
-            self::Month => [$now->startOfMonth(), $now->endOfMonth()],
-            self::Year => [$now->startOfYear(), $now->endOfYear()],
+            self::Month => PeriodIntent::ThisMonth,
+            self::Year => PeriodIntent::ThisYear,
         };
     }
 }

@@ -143,7 +143,7 @@ final readonly class ReportQuery
         }
 
         if (($scope->from instanceof DateTimeInterface && $startedAt < $scope->from)
-            || ($scope->to instanceof DateTimeInterface && $startedAt > $scope->to)
+            || ($scope->to instanceof DateTimeInterface && $startedAt >= $scope->to)
             || ($scope->billable !== null && $running->isBillable() !== $scope->billable)) {
             return null;
         }
@@ -303,7 +303,7 @@ final readonly class ReportQuery
         }
 
         if ($scope->to instanceof DateTimeInterface) {
-            $qb->andWhere('t.startedAt <= :to')
+            $qb->andWhere('t.startedAt < :to')
                 ->setParameter('to', $scope->to);
         }
 
@@ -463,7 +463,8 @@ final readonly class ReportQuery
     {
         return match (true) {
             $value instanceof DateTimeInterface => CarbonImmutable::instance($value),
-            is_string($value) && $value !== '' => CarbonImmutable::parse($value),
+            // Stored times are UTC; a bare string from the driver carries no zone of its own.
+            is_string($value) && $value !== '' => CarbonImmutable::parse($value, 'UTC'),
             default => null,
         };
     }

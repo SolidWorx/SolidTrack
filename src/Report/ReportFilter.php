@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace App\Report;
 
-use Carbon\CarbonImmutable;
+use App\Domain\Time\Period;
 use Symfony\Component\Uid\Ulid;
 
 final readonly class ReportFilter
@@ -22,8 +22,7 @@ final readonly class ReportFilter
      * @param list<Ulid> $tagIds
      */
     public function __construct(
-        public CarbonImmutable $from,
-        public CarbonImmutable $to,
+        public Period $period,
         public ?Ulid $projectId = null,
         public ?Ulid $clientId = null,
         public array $tagIds = [],
@@ -32,19 +31,18 @@ final readonly class ReportFilter
     }
 
     /**
+     * The date range comes resolved (see TimeContext::range()), so the filter never decides where a
+     * day starts.
+     *
      * @param list<string> $tagIds
      */
     public static function fromScalars(
-        string $from,
-        string $to,
+        Period $period,
         ?string $projectId = null,
         ?string $clientId = null,
         array $tagIds = [],
         ?string $billable = null,
     ): self {
-        $start = CarbonImmutable::parse($from)->startOfDay();
-        $end = CarbonImmutable::parse($to)->endOfDay();
-
         $resolvedBillable = match ($billable) {
             '1', 'true' => true,
             '0', 'false' => false,
@@ -52,8 +50,7 @@ final readonly class ReportFilter
         };
 
         return new self(
-            from: $start,
-            to: $end,
+            period: $period,
             projectId: $projectId !== null && $projectId !== '' && Ulid::isValid($projectId, Ulid::FORMAT_BASE_32) ? Ulid::fromString($projectId) : null,
             clientId: $clientId !== null && $clientId !== '' && Ulid::isValid($clientId, Ulid::FORMAT_BASE_32) ? Ulid::fromString($clientId) : null,
             tagIds: array_values(array_filter(array_map(

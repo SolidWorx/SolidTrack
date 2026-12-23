@@ -14,11 +14,16 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Chart\BillableChartFactory;
+use App\Chart\BillableTimeline;
 use App\Domain\Report\GroupTotals;
 use App\Domain\Report\ReportDimension;
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
 use App\Domain\Report\TotalsRow;
+use App\Domain\Time\Period;
+use App\Domain\Time\PeriodIntent;
+use App\Domain\Time\PeriodResolver;
+use App\Domain\Time\TimeContext;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
@@ -31,7 +36,6 @@ use App\Repository\TagRepository;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
-use Psr\Clock\ClockInterface;
 use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Uid\Ulid;
@@ -78,7 +82,8 @@ final class ReportSummary extends AbstractController
         private readonly ProjectRepository $projectRepository,
         private readonly TagRepository $tagRepository,
         private readonly FilterChoices $filterChoices,
-        private readonly ClockInterface $clock,
+        private readonly TimeContext $timeContext,
+        private readonly PeriodResolver $periodResolver,
         private readonly BillableChartFactory $billableChartFactory,
     ) {
     }
@@ -103,17 +108,20 @@ final class ReportSummary extends AbstractController
     public function mount(): void
     {
         if ($this->from === '' || $this->to === '') {
-            $now = CarbonImmutable::instance($this->clock->now());
-            if ($this->from === '') {
-                $this->from = $now->startOfWeek()
-                    ->format('Y-m-d');
-            }
-
-            if ($this->to === '') {
-                $this->to = $now->endOfWeek()
-                    ->format('Y-m-d');
-            }
+            $week = $this->timeContext->period(PeriodIntent::ThisWeek);
+            $this->from = $this->from !== '' ? $this->from : $week->fromDate();
+            $this->to = $this->to !== '' ? $this->to : $week->toDate();
         }
+    }
+
+    /**
+     * The timezone the report's days are cut in, for the header.
+     */
+    #[ExposeInTemplate(name: 'timezone')]
+    public function timezone(): string
+    {
+        return $this->period()
+            ->timezoneName();
     }
 
     /**
@@ -136,56 +144,15 @@ final class ReportSummary extends AbstractController
     #[ExposeInTemplate(name: 'chart')]
     public function chart(): Chart
     {
-        [$start, $end] = $this->range();
-        $days = max(1, (int) $start->startOfDay()->diffInDays($end->startOfDay()) + 1);
-        $useWeekBuckets = $days > 62;
+        $timeline = new BillableTimeline($this->period(), $this->periodResolver, $this->timeContext->personal()->weekStart);
 
-        /** @var array<string, array{billable: int, nonBillable: int, label: string}> $buckets */
-        $buckets = [];
-        $cursor = $start->startOfDay();
-        while ($cursor->lessThanOrEqualTo($end)) {
-            if ($useWeekBuckets) {
-                $key = $cursor->startOfWeek()
-                    ->format('Y-m-d');
-                $label = $cursor->startOfWeek()
-                    ->format('M j');
-                $cursor = $cursor->addWeek();
-            } else {
-                $key = $cursor->format('Y-m-d');
-                $label = $cursor->format('M j');
-                $cursor = $cursor->addDay();
-            }
-
-            $buckets[$key] ??= ['billable' => 0, 'nonBillable' => 0, 'label' => $label];
-        }
-
-        // Days and weeks are cut in PHP, in the app's time zone, which SQL cannot portably do.
         foreach ($this->reportQuery->totals($this->scope(), ReportDimension::StartedAt) as $row) {
-            if (! $row->startedAt instanceof CarbonImmutable) {
-                continue;
+            if ($row->startedAt instanceof CarbonImmutable) {
+                $timeline->add($row->startedAt, $row->billable, $row->seconds);
             }
-
-            $key = $useWeekBuckets
-                ? $row->startedAt->startOfWeek()
-                    ->format('Y-m-d')
-                : $row->startedAt->format('Y-m-d');
-            if (! isset($buckets[$key])) {
-                continue;
-            }
-
-            $buckets[$key][$row->billable ? 'billable' : 'nonBillable'] += $row->seconds;
         }
 
-        $labels = [];
-        $billable = [];
-        $nonBillable = [];
-        foreach ($buckets as $bucket) {
-            $labels[] = $bucket['label'];
-            $billable[] = round($bucket['billable'] / 3600, 2);
-            $nonBillable[] = round($bucket['nonBillable'] / 3600, 2);
-        }
-
-        return $this->billableChartFactory->create($labels, $billable, $nonBillable);
+        return $this->billableChartFactory->create($timeline->labels(), $timeline->billableHours(), $timeline->nonBillableHours());
     }
 
     /**
@@ -289,9 +256,10 @@ final class ReportSummary extends AbstractController
                 null,
                 null,
             ],
+            // The day an entry belongs to is the local day it started on.
             GroupBy::Day => [
-                $row->startedAt?->format('Y-m-d') ?? '__none__',
-                $row->startedAt?->format('D, M j Y') ?? '(Unknown)',
+                $row->startedAt?->setTimezone($this->period()->timezone)->format('Y-m-d') ?? '__none__',
+                $row->startedAt?->setTimezone($this->period()->timezone)->format('D, M j Y') ?? '(Unknown)',
                 null,
                 null,
             ],
@@ -317,8 +285,7 @@ final class ReportSummary extends AbstractController
     private function filter(): ReportFilter
     {
         return ReportFilter::fromScalars(
-            from: $this->from,
-            to: $this->to,
+            period: $this->period(),
             projectId: $this->projectId !== '' ? $this->projectId : null,
             clientId: $this->clientId !== '' ? $this->clientId : null,
             tagIds: array_values(array_filter($this->tagIds, static fn (string $id): bool => $id !== '')),
@@ -326,15 +293,9 @@ final class ReportSummary extends AbstractController
         );
     }
 
-    /**
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
-     */
-    private function range(): array
+    private function period(): Period
     {
-        return [
-            CarbonImmutable::parse($this->from)->startOfDay(),
-            CarbonImmutable::parse($this->to)->endOfDay(),
-        ];
+        return $this->timeContext->range($this->from, $this->to);
     }
 
     private function groupByEnum(): GroupBy

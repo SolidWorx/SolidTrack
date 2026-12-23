@@ -1,5 +1,11 @@
 <div class="card mb-3">
     <div class="card-body">
+        {% if timezone is defined %}
+            {# Reports say which timezone their days are cut in. #}
+            <div class="text-secondary small mb-2" data-report-timezone>
+                {{ 'Dates and times in %timezone%'|trans({'%timezone%': timezone}) }}
+            </div>
+        {% endif %}
         <div class="row g-2 align-items-end">
             <div class="col-sm-6 col-lg">
                 <label class="form-label" for="report-from">{{ 'From'|trans }}</label>

@@ -249,6 +249,90 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
     }
 
     /**
+     * People type times on their own clock: 09:00 in New York is 13:00 UTC in September (EDT) and
+     * 14:00 UTC in January (EST).
+     */
+    public function testTimesAreEnteredOnTheUsersOwnClockAndStoredInUtc(): void
+    {
+        $user = $this->createMember($this->workspace);
+        $user->setTimezone('America/New_York');
+        $this->em->flush();
+        $this->authenticate($user);
+
+        foreach (['2026-09-01' => '13:00', '2026-01-15' => '14:00'] as $date => $utcStart) {
+            $this->component->formValues = $this->formValues([
+                'startedAt' => $date . 'T09:00',
+                'endedAt' => $date . 'T11:30',
+            ]);
+            $this->component->save();
+        }
+
+        $this->em->flush();
+        $this->em->clear();
+
+        $stored = [];
+        foreach ($this->repository->findBy(['user' => $user->getId()]) as $entry) {
+            $stored[] = $entry->getStartedAt()?->utc()->format('Y-m-d H:i') . '–' . $entry->getEndedAt()?->utc()->format('H:i') . ' ' . $entry->getDurationSeconds();
+        }
+        sort($stored);
+
+        self::assertSame(['2026-01-15 14:00–16:30 9000', '2026-09-01 13:00–15:30 9000'], $stored);
+    }
+
+    public function testTheFormOpensOnTheLastHourOnTheUsersOwnClock(): void
+    {
+        $user = $this->createMember($this->workspace);
+        $user->setTimezone('Pacific/Auckland');
+        $this->em->flush();
+        $this->authenticate($user);
+
+        $before = CarbonImmutable::now('Pacific/Auckland');
+        $form = $this->component->getFormView();
+        $after = CarbonImmutable::now('Pacific/Auckland');
+
+        $ended = $form['endedAt']->vars['value'];
+        $started = $form['startedAt']->vars['value'];
+        self::assertIsString($ended);
+        self::assertIsString($started);
+        self::assertContains($ended, [$before->format('Y-m-d\TH:i'), $after->format('Y-m-d\TH:i')]);
+
+        $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $ended, 'Pacific/Auckland');
+        $start = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $started, 'Pacific/Auckland');
+        self::assertNotNull($end);
+        self::assertNotNull($start);
+        // An hour, or less when the hour would reach back into yesterday.
+        self::assertSame($end->format('Y-m-d'), $start->format('Y-m-d'));
+        self::assertLessThanOrEqual(3600, $end->getTimestamp() - $start->getTimestamp());
+    }
+
+    public function testSaveRefusesAProjectFromAnotherWorkspace(): void
+    {
+        $user = $this->createMember($this->workspace);
+        $otherWorkspace = $this->createWorkspace('Other Workspace');
+        $foreignProject = $this->inWorkspace($otherWorkspace, function (): Project {
+            $project = $this->createProject('Their project');
+            $this->em->flush();
+
+            return $project;
+        });
+        $this->enterWorkspace($this->workspace);
+        $this->authenticate($user);
+
+        $this->component->formValues = $this->formValues([
+            'project' => (string) $foreignProject->getId(),
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T11:30',
+        ]);
+
+        try {
+            $this->component->save();
+            self::fail('A project from another workspace must be refused.');
+        } catch (UnprocessableEntityHttpException) {
+            self::assertSame([], $this->repository->findBy(['user' => $user]));
+        }
+    }
+
+    /**
      * Mirrors what the browser posts back: every field the form renders, plus a
      * real CSRF token for the entry forms' own (session-backed) token id.
      *
