@@ -26,9 +26,4 @@ final class TagRepository extends EntityRepository
     {
         parent::__construct($registry, Tag::class);
     }
-
-    public function findOneBySlug(string $slug): ?Tag
-    {
-        return $this->findOneBy(['slug' => mb_strtolower(trim($slug))]);
-    }
 }

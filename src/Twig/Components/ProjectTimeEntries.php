@@ -13,33 +13,36 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Chart\BillableChartFactory;
 use App\Entity\Project;
+use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Report\ReportFilter;
 use App\Repository\ProjectRepository;
 use App\Repository\TagRepository;
 use App\Repository\TimeEntryRepository;
+use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Uid\Ulid;
-use Symfony\UX\Chartjs\Builder\ChartBuilderInterface;
 use Symfony\UX\Chartjs\Model\Chart;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveAction;
 use Symfony\UX\LiveComponent\Attribute\LiveProp;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
 use Symfony\UX\TwigComponent\Attribute\ExposeInTemplate;
+use Symfony\UX\TwigComponent\Attribute\PostMount;
 
 #[AsLiveComponent]
 final class ProjectTimeEntries extends AbstractController
 {
     use DefaultActionTrait;
 
-    public const PER_PAGE = 50;
+    public const int PER_PAGE = 50;
 
     #[LiveProp]
     public string $projectId = '';
@@ -72,11 +75,18 @@ final class ProjectTimeEntries extends AbstractController
         private readonly ProjectRepository $projectRepository,
         private readonly TagRepository $tagRepository,
         private readonly ClockInterface $clock,
-        private readonly ChartBuilderInterface $chartBuilder,
+        private readonly BillableChartFactory $billableChartFactory,
     ) {
     }
 
-    public function mount(): void
+    /**
+     * A PostMount hook rather than mount(): the default range depends on
+     * $projectId, and TwigComponent only writes the remaining props onto the
+     * component *after* mount() has run — so mount() would always see an empty
+     * project and fall back to the start of the month.
+     */
+    #[PostMount]
+    public function defaultRange(): void
     {
         if ($this->from !== '' && $this->to !== '') {
             return;
@@ -90,10 +100,11 @@ final class ProjectTimeEntries extends AbstractController
 
         if ($this->from === '') {
             $project = $this->resolveProject();
-            $earliest = $project !== null
+            $earliest = $project instanceof Project
                 ? $this->timeEntryRepository->earliestEntryDateForProjectAndUser($this->currentUser(), $project)
                 : null;
-            $this->from = ($earliest ?? $now->startOfMonth())->format('Y-m-d');
+            $this->from = ($earliest ?? $now->startOfMonth())
+                ->format('Y-m-d');
         }
     }
 
@@ -138,6 +149,7 @@ final class ProjectTimeEntries extends AbstractController
             if ($duration === null) {
                 continue;
             }
+
             $hours = $duration->totalHours;
             if ($entry->isBillable()) {
                 $billable += $hours;
@@ -153,9 +165,9 @@ final class ProjectTimeEntries extends AbstractController
         $count = $this->timeEntryRepository->countForReport($this->currentUser(), $this->filter());
 
         return [
-            'total' => CarbonInterval::hours($billable + $nonBillable),
-            'billable' => CarbonInterval::hours($billable),
-            'nonBillable' => CarbonInterval::hours($nonBillable),
+            'total' => Duration::fromHours($billable + $nonBillable),
+            'billable' => Duration::fromHours($billable),
+            'nonBillable' => Duration::fromHours($nonBillable),
             'amount' => $amount,
             'count' => $count,
             'pages' => max(1, (int) ceil($count / self::PER_PAGE)),
@@ -174,14 +186,17 @@ final class ProjectTimeEntries extends AbstractController
         $cursor = $start->startOfDay();
         while ($cursor->lessThanOrEqualTo($end)) {
             if ($useWeekBuckets) {
-                $key = $cursor->startOfWeek()->format('Y-m-d');
-                $label = $cursor->startOfWeek()->format('M j');
+                $key = $cursor->startOfWeek()
+                    ->format('Y-m-d');
+                $label = $cursor->startOfWeek()
+                    ->format('M j');
                 $cursor = $cursor->addWeek();
             } else {
                 $key = $cursor->format('Y-m-d');
                 $label = $cursor->format('M j');
                 $cursor = $cursor->addDay();
             }
+
             $buckets[$key] ??= ['billable' => 0.0, 'nonBillable' => 0.0, 'label' => $label];
         }
 
@@ -191,18 +206,22 @@ final class ProjectTimeEntries extends AbstractController
             if ($duration === null || $dateStart === null) {
                 continue;
             }
+
             $key = $useWeekBuckets
-                ? $dateStart->startOfWeek()->format('Y-m-d')
+                ? $dateStart->startOfWeek()
+                    ->format('Y-m-d')
                 : $dateStart->format('Y-m-d');
             if (! isset($buckets[$key])) {
                 continue;
             }
+
             $bucket = &$buckets[$key];
             if ($entry->isBillable()) {
                 $bucket['billable'] += $duration->totalHours;
             } else {
                 $bucket['nonBillable'] += $duration->totalHours;
             }
+
             unset($bucket);
         }
 
@@ -215,56 +234,11 @@ final class ProjectTimeEntries extends AbstractController
             $nonBillable[] = round($bucket['nonBillable'], 2);
         }
 
-        $chart = $this->chartBuilder->createChart(Chart::TYPE_BAR);
-        $chart->setData([
-            'labels' => $labels,
-            'datasets' => [
-                [
-                    'label' => 'Billable',
-                    'backgroundColor' => '#4f46e5',
-                    'borderColor' => '#4f46e5',
-                    'borderRadius' => 4,
-                    'data' => $billable,
-                    'stack' => 'time',
-                ],
-                [
-                    'label' => 'Non-billable',
-                    'backgroundColor' => 'rgba(245, 158, 11, 0.4)',
-                    'borderColor' => 'rgba(245, 158, 11, 0.4)',
-                    'borderRadius' => 4,
-                    'data' => $nonBillable,
-                    'stack' => 'time',
-                ],
-            ],
-        ]);
-        $chart->setOptions([
-            'responsive' => true,
-            'maintainAspectRatio' => false,
-            'plugins' => [
-                'legend' => ['display' => false],
-                'tooltip' => ['mode' => 'index', 'intersect' => false],
-            ],
-            'scales' => [
-                'x' => [
-                    'stacked' => true,
-                    'grid' => ['display' => false],
-                    'ticks' => ['color' => '#6b7280', 'font' => ['size' => 11]],
-                ],
-                'y' => [
-                    'stacked' => true,
-                    'beginAtZero' => true,
-                    'border' => ['display' => false],
-                    'grid' => ['color' => '#f3f4f6'],
-                    'ticks' => ['precision' => 0, 'color' => '#9ca3af', 'font' => ['size' => 11]],
-                ],
-            ],
-        ]);
-
-        return $chart;
+        return $this->billableChartFactory->create($labels, $billable, $nonBillable);
     }
 
     /**
-     * @return array{tags: list<\App\Entity\Tag>}
+     * @return array{tags: list<Tag>}
      */
     #[ExposeInTemplate(name: 'filterOptions')]
     public function filterOptions(): array
@@ -288,7 +262,6 @@ final class ProjectTimeEntries extends AbstractController
             from: $this->from,
             to: $this->to,
             projectId: $this->projectId !== '' ? $this->projectId : null,
-            clientId: null,
             tagIds: array_values(array_filter($this->tagIds, static fn (string $id): bool => $id !== '')),
             billable: $this->billable !== '' ? $this->billable : null,
         );
@@ -307,7 +280,7 @@ final class ProjectTimeEntries extends AbstractController
 
     private function resolveProject(): ?Project
     {
-        if ($this->projectId === '' || ! Ulid::isValid($this->projectId)) {
+        if ($this->projectId === '' || ! Ulid::isValid($this->projectId, Ulid::FORMAT_BASE_32)) {
             return null;
         }
 

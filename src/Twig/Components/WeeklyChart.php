@@ -13,14 +13,16 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Chart\BillableChartFactory;
+use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Repository\TimeEntryRepository;
+use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\UX\Chartjs\Builder\ChartBuilderInterface;
 use Symfony\UX\Chartjs\Model\Chart;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveAction;
@@ -43,7 +45,7 @@ final class WeeklyChart extends AbstractController
     public function __construct(
         private readonly TimeEntryRepository $timeEntryRepository,
         private readonly ClockInterface $clock,
-        private readonly ChartBuilderInterface $chartBuilder,
+        private readonly BillableChartFactory $billableChartFactory,
     ) {
     }
 
@@ -65,6 +67,15 @@ final class WeeklyChart extends AbstractController
         $this->weekOffset = 0;
     }
 
+    /**
+     * @return array{billable: string, nonBillable: string}
+     */
+    #[ExposeInTemplate(name: 'legendColors')]
+    public function legendColors(): array
+    {
+        return BillableChartFactory::legendColors();
+    }
+
     #[ExposeInTemplate(name: 'rangeLabel')]
     public function rangeLabel(): string
     {
@@ -81,8 +92,8 @@ final class WeeklyChart extends AbstractController
      * @return array{total: CarbonInterval, billable: CarbonInterval}
      */
     #[ExposeInTemplate(name: 'totals')]
-    #[LiveListener('timer-stopped')]
-    #[LiveListener('entry-updated')]
+    #[LiveListener(eventName: 'timer-stopped')]
+    #[LiveListener(eventName: 'entry-updated')]
     public function totals(): array
     {
         $billableHours = 0.0;
@@ -93,6 +104,7 @@ final class WeeklyChart extends AbstractController
             if ($duration === null) {
                 continue;
             }
+
             if ($entry->isBillable()) {
                 $billableHours += $duration->totalHours;
             } else {
@@ -101,8 +113,8 @@ final class WeeklyChart extends AbstractController
         }
 
         return [
-            'total' => CarbonInterval::hours($billableHours + $nonBillableHours),
-            'billable' => CarbonInterval::hours($billableHours),
+            'total' => Duration::fromHours($billableHours + $nonBillableHours),
+            'billable' => Duration::fromHours($billableHours),
         ];
     }
 
@@ -111,11 +123,7 @@ final class WeeklyChart extends AbstractController
     {
         [$start] = $this->range();
 
-        /** @var array<int, array{billable: float, nonBillable: float}> $perDay */
-        $perDay = [];
-        for ($i = 0; $i < 7; ++$i) {
-            $perDay[$i] = ['billable' => 0.0, 'nonBillable' => 0.0];
-        }
+        $perDay = array_fill(0, 7, ['billable' => 0.0, 'nonBillable' => 0.0]);
 
         foreach ($this->loadEntries() as $entry) {
             $duration = $entry->getDuration();
@@ -124,7 +132,8 @@ final class WeeklyChart extends AbstractController
                 continue;
             }
 
-            $dayIndex = (int) $start->startOfDay()->diffInDays($dateStart->startOfDay(), absolute: false);
+            $dayIndex = (int) $start->startOfDay()
+                ->diffInDays($dateStart->startOfDay(), absolute: false);
             if ($dayIndex < 0 || $dayIndex > 6) {
                 continue;
             }
@@ -145,53 +154,7 @@ final class WeeklyChart extends AbstractController
             $nonBillable[] = round($perDay[$i]['nonBillable'], 2);
         }
 
-        $chart = $this->chartBuilder->createChart(Chart::TYPE_BAR);
-        $chart->setData([
-            'labels' => $labels,
-            'datasets' => [
-                [
-                    'label' => 'Billable',
-                    'backgroundColor' => '#4f46e5',
-                    'borderColor' => '#4f46e5',
-                    'borderRadius' => 4,
-                    'data' => $billable,
-                    'stack' => 'time',
-                ],
-                [
-                    'label' => 'Non-billable',
-                    'backgroundColor' => 'rgba(245, 158, 11, 0.4)',
-                    'borderColor' => 'rgba(245, 158, 11, 0.4)',
-                    'borderRadius' => 4,
-                    'data' => $nonBillable,
-                    'stack' => 'time',
-                ],
-            ],
-        ]);
-
-        $chart->setOptions([
-            'responsive' => true,
-            'maintainAspectRatio' => false,
-            'plugins' => [
-                'legend' => ['display' => false],
-                'tooltip' => ['mode' => 'index', 'intersect' => false],
-            ],
-            'scales' => [
-                'x' => [
-                    'stacked' => true,
-                    'grid' => ['display' => false],
-                    'ticks' => ['color' => '#6b7280', 'font' => ['size' => 11]],
-                ],
-                'y' => [
-                    'stacked' => true,
-                    'beginAtZero' => true,
-                    'border' => ['display' => false],
-                    'grid' => ['color' => '#f3f4f6'],
-                    'ticks' => ['precision' => 0, 'color' => '#9ca3af', 'font' => ['size' => 11]],
-                ],
-            ],
-        ]);
-
-        return $chart;
+        return $this->billableChartFactory->create($labels, $billable, $nonBillable);
     }
 
     /**
@@ -205,7 +168,7 @@ final class WeeklyChart extends AbstractController
     }
 
     /**
-     * @return iterable<\App\Entity\TimeEntry>
+     * @return iterable<TimeEntry>
      */
     private function loadEntries(): iterable
     {

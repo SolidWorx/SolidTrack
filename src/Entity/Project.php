@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is part of SolidTrack project.
  *
@@ -11,28 +13,33 @@
 
 namespace App\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Repository\ProjectRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ProjectRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
-#[ApiResource]
-class Project implements Stringable
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'client_id', 'name'])]
+#[UniqueEntity(fields: ['client', 'name'], message: 'A project with this name already exists for this client.')]
+class Project implements Stringable, TenantAwareInterface
 {
-    public const TABLE_NAME = 'projects';
+    use TenantAwareTrait;
 
-    public const DEFAULT_COLOR = '#206bc4';
+    public const string TABLE_NAME = 'projects';
+
+    public const string DEFAULT_COLOR = '#206bc4';
 
     #[ORM\Id]
-    #[ORM\Column(type: UlidType::NAME, unique: true)]
+    #[ORM\Column(type: UlidType::NAME)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
     private Ulid $id;
@@ -55,7 +62,7 @@ class Project implements Stringable
     /**
      * @var Collection<int, TimeEntry>
      */
-    #[ORM\OneToMany(mappedBy: 'project', targetEntity: TimeEntry::class, cascade: ['remove'])]
+    #[ORM\OneToMany(targetEntity: TimeEntry::class, mappedBy: 'project', cascade: ['remove'])]
     private Collection $timeEntries;
 
     public function __construct()
@@ -136,13 +143,13 @@ class Project implements Stringable
     {
         // set the owning side to null (unless already changed)
         if ($this->timeEntries->removeElement($timeEntry) && $timeEntry->getProject() === $this) {
-            $timeEntry->setProject(null);
+            $timeEntry->setProject(project: null);
         }
 
         return $this;
     }
 
-    public function __toString()
+    public function __toString(): string
     {
         return $this->name;
     }

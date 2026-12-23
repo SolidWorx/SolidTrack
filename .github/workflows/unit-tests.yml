@@ -4,31 +4,62 @@ on: [ pull_request ]
 
 jobs:
   unit:
-    name: Unit ( PHP ${{ matrix.php }} )
+    name: Unit ( ${{ matrix.database.name }} - ${{ matrix.php-version }} )
 
     runs-on: ubuntu-latest
 
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     strategy:
       matrix:
-        php: [ '8.2', '8.3' ]
+        database:
+          - name: SQLite
+            url: 'sqlite:///%kernel.project_dir%/var/data.db'
+          - name: PostgreSQL 15
+            url: 'postgresql://app:app@127.0.0.1:5432/solidtrack?serverVersion=15&charset=utf8'
+            service: postgres
+          - name: MySQL 8
+            url: 'mysql://root:app@127.0.0.1:3306/solidtrack?serverVersion=8.0&charset=utf8mb4'
+            service: mysql
+        php-version:
+          - 8.4
+          - 8.5
+          - 8.6
       fail-fast: false
 
     env:
       APP_ENV: test
       APP_DEBUG: 0
+      DATABASE_URL: ${{ matrix.database.url }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4.2.2
 
+      - name: Start PostgreSQL
+        if: matrix.database.service == 'postgres'
+        run: |
+          docker run -d --name database -p 5432:5432 \
+            -e POSTGRES_USER=app -e POSTGRES_PASSWORD=app -e POSTGRES_DB=postgres \
+            --health-cmd "pg_isready -U app" --health-interval 5s --health-retries 20 \
+            postgres:15
+          until [ "$(docker inspect -f '{{.State.Health.Status}}' database)" = "healthy" ]; do sleep 2; done
+
+      - name: Start MySQL
+        if: matrix.database.service == 'mysql'
+        run: |
+          docker run -d --name database -p 3306:3306 \
+            -e MYSQL_ROOT_PASSWORD=app \
+            --health-cmd "mysqladmin ping -papp" --health-interval 5s --health-retries 30 \
+            mysql:8
+          until [ "$(docker inspect -f '{{.State.Health.Status}}' database)" = "healthy" ]; do sleep 2; done
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          coverage: xdebug
-          php-version: ${{ matrix.php }}
-          extensions: intl, ctype, iconv
+          coverage: none
+          php-version: '${{ matrix.php-version }}'
+          extensions: intl, ctype, iconv, pdo_sqlite, pdo_pgsql, pdo_mysql
 
       - name: "Set up problem matchers for PHP"
         run: "echo \"::add-matcher::${{ runner.tool_cache }}/php.json\""
@@ -42,27 +73,27 @@ jobs:
       - run: bun install
       - run: bun run build
 
+      # SQLite creates its file on first connection; the server databases need creating.
       - name: Create Database
+        if: matrix.database.service != ''
         run: bin/console --env=test doctrine:database:create
 
-      - name: Create Schema
-        run: bin/console --env=test doctrine:schema:create
+      # Build the schema the way production does, then make sure it matches the entity mappings.
+      - name: Run Migrations
+        run: bin/console --env=test doctrine:migrations:migrate --no-interaction
+
+      - name: Validate Schema
+        run: bin/console --env=test doctrine:schema:validate
 
       - name: Run test suite
         run: vendor/bin/phpunit
 
   coverage:
-    name: Code Coverage ( PHP ${{ matrix.php }} )
+    name: Code Coverage
 
     runs-on: ubuntu-latest
 
-    timeout-minutes: 5
-
-    strategy:
-      matrix:
-        php:
-          - 8.2
-      fail-fast: false
+    timeout-minutes: 10
 
     env:
       APP_ENV: test
@@ -76,7 +107,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           coverage: xdebug
-          php-version: ${{ matrix.php }}
+          php-version: '${{ matrix.php-version }}'
           extensions: intl, ctype, iconv
 
       - name: "Set up problem matchers for PHP"
@@ -91,11 +122,8 @@ jobs:
       - run: bun install
       - run: bun run build
 
-      - name: Create Database
-        run: bin/console --env=test doctrine:database:create
-
-      - name: Create Schema
-        run: bin/console --env=test doctrine:schema:create
+      - name: Run Migrations
+        run: bin/console --env=test doctrine:migrations:migrate --no-interaction
 
       - name: Run test suite
         run: vendor/bin/phpunit --coverage-clover build/logs/clover.xml

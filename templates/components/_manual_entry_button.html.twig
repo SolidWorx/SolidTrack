@@ -1,0 +1,25 @@
+{# Trigger for the "Add time entry" modal (_manual_entry_modal.html.twig must be
+   included somewhere on the same page).
+
+   Params:
+     project  - optional Project to pre-select
+     client   - optional Client to narrow the project list to
+     label    - optional text; omit for an icon-only button
+     class    - optional extra classes, e.g. 'btn-primary' or 'btn-sm' #}
+{% set label = label is defined ? label : 'Add time entry'|trans %}
+
+<button type="button"
+        class="btn {{ class|default('') }}"
+        data-bs-toggle="modal"
+        data-bs-target="#manual-time-entry"
+        {% if project is defined and project %}data-prefill-project="{{ project.id }}"{% endif %}
+        {% if client is defined and client %}data-prefill-client="{{ client.id }}"{% endif %}
+        {% if label is empty %}aria-label="{{ 'Add time entry'|trans }}" title="{{ 'Add time entry'|trans }}"{% endif %}>
+    {#- Whitespace-controlled so an empty label leaves no stray text node beside the
+        icon. Note for icon-only use: pass `btn-sm` alone, NOT Tabler's `.btn-icon` —
+        that class negative-margins the icon by the button's padding-x and relies on
+        `.btn`'s min-width to absorb it, but that min-width calc resolves to `auto`
+        here, so the icon's width cancels out and the button collapses to its borders. -#}
+    {{- ux_icon('tabler:clock-plus', {class: 'icon'}) -}}
+    {%- if label is not empty %} {{ label }}{% endif -%}
+</button>

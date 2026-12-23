@@ -31,14 +31,14 @@ final class Version20240729190900 extends AbstractMigration
     {
         $clientsTable = $schema->createTable(Client::TABLE_NAME);
         $clientsTable->addColumn('id', UlidType::NAME);
-        $clientsTable->addColumn('name', Types::STRING);
+        $clientsTable->addColumn('name', Types::STRING, ['length' => 255]);
         $clientsTable->addColumn('currency', Types::STRING, ['length' => 3, 'notnull' => false]);
         $clientsTable->setPrimaryKey(['id']);
 
         $projectsTable = $schema->createTable(Project::TABLE_NAME);
         $projectsTable->addColumn('id', UlidType::NAME);
         $projectsTable->addColumn('client_id', UlidType::NAME);
-        $projectsTable->addColumn('name', Types::STRING);
+        $projectsTable->addColumn('name', Types::STRING, ['length' => 255]);
         $projectsTable->addColumn('hourly_rate', Types::FLOAT, ['notnull' => false]);
         $projectsTable->setPrimaryKey(['id']);
         $projectsTable->addForeignKeyConstraint(Client::TABLE_NAME, ['client_id'], ['id']);

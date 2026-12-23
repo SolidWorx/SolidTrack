@@ -20,11 +20,11 @@ use App\Enum\TimeEntryStatus;
 use App\Enum\TimeEntryType;
 use App\Report\ReportFilter;
 use App\Stats\UsageSummary;
+use App\Time\Duration;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterval;
-use Carbon\CarbonPeriod;
 use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use SolidWorx\Platform\PlatformBundle\Repository\EntityRepository;
@@ -53,25 +53,8 @@ final class TimeEntryRepository extends EntityRepository
             ->orderBy('t.dateStart', 'DESC')
             ->setMaxResults(1)
             ->getQuery()
-            ->getOneOrNullResult();
-    }
-
-    /**
-     * @return iterable<TimeEntry>
-     */
-    public function findAllCompleteTrackers(): iterable
-    {
-        $lastWeek = CarbonPeriod::create('now', CarbonInterval::days(-1), 7);
-
-        return $this->createQueryBuilder('t')
-            ->where('t.status = :status')
-            ->andWhere('t.dateStart BETWEEN :start AND :end')
-            ->setParameter('status', TimeEntryStatus::COMPLETED)
-            ->setParameter('start', $lastWeek->getIncludedEndDate()->startOfDay())
-            ->setParameter('end', $lastWeek->getStartDate()->endOfDay())
-            ->orderBy('t.dateEnd', 'DESC')
-            ->getQuery()
-            ->getResult();
+            // Doctrine's implicit default; naming it keeps the hydrated result typed.
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_OBJECT);
     }
 
     /**
@@ -223,7 +206,7 @@ final class TimeEntryRepository extends EntityRepository
         }
 
         $end = $entry->getDateEnd();
-        if ($end !== null && ($acc[$key]['last'] === null || $end->greaterThan($acc[$key]['last']))) {
+        if ($end instanceof CarbonImmutable && (! $acc[$key]['last'] instanceof CarbonImmutable || $end->greaterThan($acc[$key]['last']))) {
             $acc[$key]['last'] = $end;
         }
     }
@@ -237,8 +220,8 @@ final class TimeEntryRepository extends EntityRepository
     {
         return array_map(
             static fn (array $row): UsageSummary => new UsageSummary(
-                CarbonInterval::hours($row['total']),
-                CarbonInterval::hours($row['billable']),
+                Duration::fromHours($row['total']),
+                Duration::fromHours($row['billable']),
                 $row['amount'],
                 $row['currency'],
                 $row['last'],
@@ -262,22 +245,23 @@ final class TimeEntryRepository extends EntityRepository
             ->setParameter('status', TimeEntryStatus::COMPLETED)
             ->setParameter('user', $user->getId(), UlidType::NAME);
 
-        if ($project !== null) {
+        if ($project instanceof Project) {
             $qb->andWhere('t.project = :project')
                 ->setParameter('project', $project->getId(), UlidType::NAME);
         }
 
-        if ($from !== null) {
+        if ($from instanceof DateTimeInterface) {
             $qb->andWhere('t.dateStart >= :from')
                 ->setParameter('from', $from);
         }
 
-        if ($to !== null) {
+        if ($to instanceof DateTimeInterface) {
             $qb->andWhere('t.dateStart <= :to')
                 ->setParameter('to', $to);
         }
 
-        return $qb->getQuery()->getResult();
+        return $qb->getQuery()
+            ->getResult();
     }
 
     /**
@@ -312,7 +296,8 @@ final class TimeEntryRepository extends EntityRepository
                 ->setMaxResults($perPage);
         }
 
-        return $qb->getQuery()->getResult();
+        return $qb->getQuery()
+            ->getResult();
     }
 
     public function countForReport(User $user, ReportFilter $filter): int
@@ -335,18 +320,19 @@ final class TimeEntryRepository extends EntityRepository
             ->setParameter('from', $filter->from)
             ->setParameter('to', $filter->to);
 
-        if ($filter->projectId !== null) {
+        if ($filter->projectId instanceof Ulid) {
             $qb->andWhere('t.project = :projectId')
                 ->setParameter('projectId', $filter->projectId, UlidType::NAME);
         }
 
-        if ($filter->clientId !== null) {
+        if ($filter->clientId instanceof Ulid) {
             $qb->andWhere('p.client = :clientId')
                 ->setParameter('clientId', $filter->clientId, UlidType::NAME);
         }
 
         if ($filter->tagIds !== []) {
-            $sub = $this->getEntityManager()->createQueryBuilder()
+            $sub = $this->getEntityManager()
+                ->createQueryBuilder()
                 ->select('t2.id')
                 ->from(TimeEntry::class, 't2')
                 ->join('t2.tags', 'tg2')

@@ -11,34 +11,32 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Controller;
+namespace App\Tests\Controller;
 
 use App\Entity\Client;
-use App\Entity\User;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Support\WorkspaceTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 #[CoversClass(\App\Twig\Components\ClientList::class)]
-final class ClientListPageTest extends WebTestCase
+final class ClientListPageTest extends WorkspaceTestCase
 {
     public function testListShowsClient(): void
     {
         $client = static::createClient();
-        $em = static::getContainer()->get('doctrine')->getManager();
-        \assert($em instanceof EntityManagerInterface);
+        $em = $this->entityManager();
+        $workspace = $this->createWorkspace();
 
-        $user = new User();
-        $user->setEmail('owner@example.test')->setEnabled(true)->setVerified(true)->setRoles(['ROLE_USER']);
-        $user->setPassword('hashed');
-        $em->persist($user);
+        $user = $this->createMember($workspace);
 
-        $clientEntity = new Client();
-        $clientEntity->setName('Globex Corp')->setCurrency('USD');
-        $em->persist($clientEntity);
-        $em->flush();
+        $this->inWorkspace($workspace, function () use ($em): void {
+            $clientEntity = new Client();
+            $clientEntity->setName('Globex Corp')
+                ->setCurrency('USD');
+            $em->persist($clientEntity);
+            $em->flush();
+        });
 
-        $client->loginUser($user);
+        $this->loginAs($client, $user);
         $client->request('GET', '/clients/');
 
         self::assertResponseIsSuccessful();

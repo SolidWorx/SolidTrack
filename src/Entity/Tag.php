@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is part of SolidTrack project.
  *
@@ -11,29 +13,33 @@
 
 namespace App\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Repository\TagRepository;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use Symfony\Component\String\Slugger\AsciiSlugger;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: TagRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\HasLifecycleCallbacks]
-#[ApiResource]
-#[UniqueEntity(fields: ['slug'], message: 'A tag with this name already exists.', errorPath: 'name')]
-class Tag implements Stringable
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
+#[UniqueEntity(fields: ['name'], message: 'A tag with this name already exists.')]
+class Tag implements Stringable, TenantAwareInterface
 {
-    public const TABLE_NAME = 'tags';
+    use TenantAwareTrait;
 
-    public const DEFAULT_COLOR = '#206bc4';
+    public const string TABLE_NAME = 'tags';
+
+    public const string DEFAULT_COLOR = '#206bc4';
 
     #[ORM\Id]
-    #[ORM\Column(type: UlidType::NAME, unique: true)]
+    #[ORM\Column(type: UlidType::NAME)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
     private Ulid $id;
@@ -43,7 +49,7 @@ class Tag implements Stringable
     #[Assert\Length(max: 100)]
     private string $name = '';
 
-    #[ORM\Column(length: 100, unique: true)]
+    #[ORM\Column(length: 100)]
     private string $slug = '';
 
     #[ORM\Column(length: 7)]
@@ -89,7 +95,10 @@ class Tag implements Stringable
     #[ORM\PreUpdate]
     public function updateSlug(): void
     {
-        $this->slug = mb_strtolower(trim($this->name));
+        $this->slug = new AsciiSlugger()
+            ->slug($this->name)
+            ->lower()
+            ->toString();
     }
 
     public function __toString(): string

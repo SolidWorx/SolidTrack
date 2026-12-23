@@ -1,11 +1,11 @@
-# yaml-language-server: $schema=./platform-schema.json
+# yaml-language-server: $schema=./vendor/solidworx/platform/platform-schema.json
 platform:
   name: 'SolidTrack'
-  version: '0.1.0-dev'
+  version: !php/const App\Kernel::APP_VERSION
 
   security:
     two_factor:
-      enabled: false
+      enabled: true
 
   doctrine:
     types:
@@ -14,8 +14,12 @@ platform:
   models:
     user: App\Entity\User
 
+  multi_tenancy:
+    enabled: true
+
 ui:
   icon_pack: tabler
   templates:
-    base: 'layouts/base.html.twig'
     login: '@Ui/Security/login.html.twig'
+    tenant:
+      onboarding: 'layouts/tenant/onboarding.html.twig'

@@ -11,19 +11,20 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Test\Twig\Components;
+namespace App\Tests\Twig\Components;
 
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\User;
+use App\Tests\Support\WorkspaceTestCase;
 use App\Twig\Components\InlineRateEdit;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 #[CoversClass(InlineRateEdit::class)]
-final class InlineRateEditTest extends WebTestCase
+final class InlineRateEditTest extends WorkspaceTestCase
 {
     use InteractsWithLiveComponents;
 
@@ -31,36 +32,37 @@ final class InlineRateEditTest extends WebTestCase
 
     private User $user;
 
+    private Tenant $workspace;
+
     protected function setUp(): void
     {
-        self::bootKernel();
-        $this->em = self::getContainer()->get('doctrine')->getManager();
-        \assert($this->em instanceof EntityManagerInterface);
+        $browser = static::createClient();
+        $this->em = $this->entityManager();
+        $this->workspace = $this->createWorkspace();
+        $this->user = $this->createMember($this->workspace);
 
-        $this->user = new User();
-        $this->user->setEmail('rate-test@example.test')
-            ->setEnabled(true)
-            ->setVerified(true)
-            ->setRoles(['ROLE_USER'])
-            ->setPassword('hashed');
-        $this->em->persist($this->user);
-        $this->em->flush();
+        // The live component test client is the same browser, so the workspace selected here
+        // is the one its requests run in.
+        $this->loginAs($browser, $this->user);
     }
 
     private function makeProject(?float $rate = null, string $currency = 'USD'): Project
     {
-        $client = new Client();
-        $client->setName('Acme')->setCurrency($currency);
-        $this->em->persist($client);
-
         $project = new Project();
-        $project->setName('Test Project');
-        $project->setClient($client);
-        if ($rate !== null) {
-            $project->setHourlyRate($rate);
-        }
-        $this->em->persist($project);
-        $this->em->flush();
+        $this->inWorkspace($this->workspace, function () use ($rate, $currency, $project): void {
+            $client = new Client();
+            $client->setName('Acme')
+                ->setCurrency($currency);
+            $this->em->persist($client);
+
+            $project->setName('Test Project');
+            $project->setClient($client);
+            if ($rate !== null) {
+                $project->setHourlyRate($rate);
+            }
+            $this->em->persist($project);
+            $this->em->flush();
+        });
 
         return $project;
     }
@@ -72,7 +74,8 @@ final class InlineRateEditTest extends WebTestCase
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
 
-        $html = $component->render()->toString();
+        $html = $component->render()
+            ->toString();
 
         self::assertStringContainsString('$75.00', $html);
         self::assertStringContainsString('/ hour', $html);
@@ -86,7 +89,8 @@ final class InlineRateEditTest extends WebTestCase
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
 
-        $html = $component->render()->toString();
+        $html = $component->render()
+            ->toString();
 
         self::assertStringContainsString('No rate set', $html);
         self::assertStringNotContainsString('<input', $html);
@@ -99,7 +103,9 @@ final class InlineRateEditTest extends WebTestCase
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
 
-        $html = $component->call('startEdit')->render()->toString();
+        $html = $component->call('startEdit')
+            ->render()
+            ->toString();
 
         self::assertStringContainsString('<input', $html);
         self::assertStringContainsString('value="50"', $html);

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is part of SolidTrack project.
  *
@@ -11,30 +13,35 @@
 
 namespace App\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Repository\ClientRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
+use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Uid\Ulid;
 
 #[ORM\Entity(repositoryClass: ClientRepository::class)]
-#[ORM\Table(name: self::TABLE_NAME)]
-#[ApiResource]
-class Client implements Stringable
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
+#[ORM\Table(name: Client::TABLE_NAME)]
+#[UniqueEntity(fields: ['name'], message: 'A client with this name already exists.')]
+class Client implements Stringable, TenantAwareInterface
 {
-    public const TABLE_NAME = 'clients';
+    use TenantAwareTrait;
+
+    public const string TABLE_NAME = 'clients';
 
     #[ORM\Id]
-    #[ORM\Column(type: UlidType::NAME, unique: true)]
+    #[ORM\Column(type: UlidType::NAME)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
     private Ulid $id;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column()]
     private ?string $name = null;
 
     #[ORM\Column(length: 3, nullable: true)]
@@ -43,7 +50,7 @@ class Client implements Stringable
     /**
      * @var Collection<int, Project>
      */
-    #[ORM\OneToMany(mappedBy: 'client', targetEntity: Project::class, cascade: ['remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: Project::class, mappedBy: 'client', cascade: ['remove'], orphanRemoval: true)]
     private Collection $projects;
 
     public function __construct()
@@ -103,14 +110,14 @@ class Client implements Stringable
         if ($this->projects->removeElement($project)) {
             // set the owning side to null (unless already changed)
             if ($project->getClient() === $this) {
-                $project->setClient(null);
+                $project->setClient(client: null);
             }
         }
 
         return $this;
     }
 
-    public function __toString()
+    public function __toString(): string
     {
         return $this->name ?? '';
     }
