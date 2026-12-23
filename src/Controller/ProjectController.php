@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Domain\Report\ReportQuery;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Form\ProjectType;
@@ -56,14 +57,14 @@ final class ProjectController extends BaseController
     }
 
     #[Route(path: '/{id}', name: 'app_project_show', methods: ['GET'])]
-    public function show(Project $project, TimeEntryRepository $timeEntryRepository): Response
+    public function show(Project $project, TimeEntryRepository $timeEntryRepository, ReportQuery $reportQuery): Response
     {
         $user = $this->getUser();
         if (! $user instanceof User) {
             throw new LogicException('Viewing a project requires an authenticated User.');
         }
 
-        $summary = $timeEntryRepository->aggregateForProjectAndUser($user, $project);
+        $summary = $reportQuery->usageForProject($user, $project);
         $nonBillable = Duration::fromHours(
             max(0.0, $summary->totalDuration->totalHours - $summary->billableDuration->totalHours),
         );

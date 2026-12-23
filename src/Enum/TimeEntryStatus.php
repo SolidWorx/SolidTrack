@@ -15,6 +15,6 @@ namespace App\Enum;
 
 enum TimeEntryStatus: string
 {
-    case TRACKING = 'tracking';
+    case RUNNING = 'running';
     case COMPLETED = 'completed';
 }

@@ -13,11 +13,11 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Report\ReportQuery;
 use App\Entity\Client;
 use App\Entity\User;
 use App\Enum\StatsPeriod;
 use App\Repository\ClientRepository;
-use App\Repository\TimeEntryRepository;
 use App\Stats\UsageSummary;
 use App\Time\Duration;
 use Carbon\CarbonImmutable;
@@ -45,7 +45,7 @@ final class ClientList extends AbstractController
 
     public function __construct(
         private readonly ClientRepository $clientRepository,
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -61,7 +61,7 @@ final class ClientList extends AbstractController
         }
 
         [$from, $to] = $this->resolvePeriod();
-        $summaries = $this->timeEntryRepository->aggregateByClientForUser($this->currentUser(), $from, $to);
+        $summaries = $this->reportQuery->usageByClient($this->currentUser(), $from, $to);
 
         $rows = [];
         foreach ($this->clientRepository->findBy([], ['name' => 'ASC']) as $client) {

@@ -19,7 +19,7 @@
             </twig:StatCard>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <twig:StatCard :label="'Amount'|trans">${{ totals.amount|number_format(2, '.', ',') }}</twig:StatCard>
+            <twig:StatCard :label="'Amount'|trans">{% include 'components/_amounts.html.twig' with {amounts: totals.amounts} only %}</twig:StatCard>
         </div>
     </div>
 
@@ -66,7 +66,7 @@
                             </td>
                             <td class="text-end font-monospace text-tabular"><time>{{ group.totalHours|number_format(2) }}h</time></td>
                             <td class="text-end font-monospace text-tabular"><time>{{ group.billableHours|number_format(2) }}h</time></td>
-                            <td class="text-end font-monospace text-tabular">${{ group.amount|number_format(2, '.', ',') }}</td>
+                            <td class="text-end font-monospace text-tabular">{% include 'components/_amounts.html.twig' with {amounts: group.amounts} only %}</td>
                         </tr>
                         {% for childIndex, child in group.children %}
                             <tr id="rs-g-{{ groupIndex }}-c-{{ childIndex }}">
@@ -78,7 +78,7 @@
                                 </td>
                                 <td class="text-end font-monospace text-tabular">{{ child.totalHours|number_format(2) }}h</td>
                                 <td class="text-end font-monospace text-tabular">{{ child.billableHours|number_format(2) }}h</td>
-                                <td class="text-end font-monospace text-tabular">${{ child.amount|number_format(2, '.', ',') }}</td>
+                                <td class="text-end font-monospace text-tabular">{% include 'components/_amounts.html.twig' with {amounts: child.amounts} only %}</td>
                             </tr>
                         {% endfor %}
                     {% else %}

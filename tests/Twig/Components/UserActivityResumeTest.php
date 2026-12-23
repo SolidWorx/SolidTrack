@@ -18,8 +18,8 @@ use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
 use App\Tests\Support\WorkspaceTestCase;
 use App\Twig\Components\UserActivity;
@@ -79,9 +79,9 @@ final class UserActivityResumeTest extends WorkspaceTestCase
         self::assertSame('Weekly sync', $running->getDescription());
         self::assertSame($project->getId()?->toRfc4122(), $running->getProject()?->getId()?->toRfc4122());
         self::assertFalse($running->isBillable());
-        self::assertSame(TimeEntryStatus::TRACKING, $running->getStatus());
-        self::assertSame(TimeEntryType::TRACKING, $running->getEntryType());
-        self::assertNull($running->getDateEnd());
+        self::assertSame(TimeEntryStatus::RUNNING, $running->getStatus());
+        self::assertSame(TimeEntrySource::Timer, $running->getSource());
+        self::assertNull($running->getEndedAt());
         self::assertCount(1, $running->getTags());
         $firstTag = $running->getTags()
             ->first();
@@ -107,9 +107,9 @@ final class UserActivityResumeTest extends WorkspaceTestCase
             $running->setUser($user)
                 ->setProject($project)
                 ->setDescription('Something else')
-                ->setDateStart(CarbonImmutable::now()->subHour())
-                ->setStatus(TimeEntryStatus::TRACKING)
-                ->setEntryType(TimeEntryType::TRACKING);
+                ->setStartedAt(CarbonImmutable::now()->subHour())
+                ->setStatus(TimeEntryStatus::RUNNING)
+                ->setSource(TimeEntrySource::Timer);
             $this->entityManager()
                 ->persist($running);
 
@@ -129,7 +129,7 @@ final class UserActivityResumeTest extends WorkspaceTestCase
         $stopped = $this->entityManager()
             ->find(TimeEntry::class, $alreadyRunning->getId());
         self::assertSame(TimeEntryStatus::COMPLETED, $stopped?->getStatus());
-        self::assertNotNull($stopped->getDateEnd());
+        self::assertNotNull($stopped->getEndedAt());
 
         $running = $this->inWorkspace($this->workspace, fn (): ?TimeEntry => $this->repository()->findActiveTrackersForUser($user));
         self::assertNotNull($running);
@@ -276,11 +276,11 @@ final class UserActivityResumeTest extends WorkspaceTestCase
             $entry = new TimeEntry();
             $entry->setUser($user)
                 ->setProject($project)
-                ->setDateStart(CarbonImmutable::parse($start))
-                ->setDateEnd(CarbonImmutable::parse($end))
+                ->setStartedAt(CarbonImmutable::parse($start))
+                ->setEndedAt(CarbonImmutable::parse($end))
                 ->setBillable(true)
                 ->setStatus(TimeEntryStatus::COMPLETED)
-                ->setEntryType(TimeEntryType::TRACKING);
+                ->setSource(TimeEntrySource::Timer);
             $this->entityManager()
                 ->persist($entry);
 

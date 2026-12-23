@@ -1,0 +1,6 @@
+{# Amounts keyed by currency code; each is shown in its own currency and never added to another. #}
+{% if amounts is empty %}
+    <span class="text-secondary">—</span>
+{% else %}
+    {{ amounts|map((amount, currency) => amount|format_currency(currency))|join(' · ') }}
+{% endif %}

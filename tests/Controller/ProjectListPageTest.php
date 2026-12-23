@@ -16,8 +16,8 @@ namespace App\Tests\Controller;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\TimeEntry;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -48,11 +48,11 @@ final class ProjectListPageTest extends WorkspaceTestCase
             $entry = new TimeEntry();
             $entry->setUser($user)
                 ->setProject($project)
-                ->setDateStart(CarbonImmutable::parse('2026-05-10 09:00:00'))
-                ->setDateEnd(CarbonImmutable::parse('2026-05-10 11:00:00'))
+                ->setStartedAt(CarbonImmutable::parse('2026-05-10 09:00:00'))
+                ->setEndedAt(CarbonImmutable::parse('2026-05-10 11:00:00'))
                 ->setBillable(true)
                 ->setStatus(TimeEntryStatus::COMPLETED)
-                ->setEntryType(TimeEntryType::MANUAL);
+                ->setSource(TimeEntrySource::Manual);
             $em->persist($entry);
             $em->flush();
         });

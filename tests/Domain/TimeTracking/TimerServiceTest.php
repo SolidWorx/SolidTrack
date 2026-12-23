@@ -16,8 +16,8 @@ namespace App\Tests\Domain\TimeTracking;
 use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
 use App\Tests\Support\CreatesWorkspaceData;
 use App\Tests\Support\WorkspaceTestCase;
@@ -53,8 +53,8 @@ final class TimerServiceTest extends WorkspaceTestCase
 
         $running = $this->running($workspace, $member);
         self::assertSame('Fresh start', $running->getDescription());
-        self::assertSame(TimeEntryType::TRACKING, $running->getEntryType());
-        self::assertSame('2026-05-10 09:00:00', $running->getDateStart()?->format('Y-m-d H:i:s'));
+        self::assertSame(TimeEntrySource::Timer, $running->getSource());
+        self::assertSame('2026-05-10 09:00:00', $running->getStartedAt()?->format('Y-m-d H:i:s'));
     }
 
     public function testStartingATimerStopsTheOneThatIsRunning(): void
@@ -75,7 +75,7 @@ final class TimerServiceTest extends WorkspaceTestCase
         self::assertInstanceOf(TimeEntry::class, $stopped);
         self::assertSame($previous->getId()?->toRfc4122(), $stopped->getId()?->toRfc4122());
         self::assertSame(TimeEntryStatus::COMPLETED, $stopped->getStatus());
-        self::assertSame($now->format('c'), $stopped->getDateEnd()?->format('c'));
+        self::assertSame($now->format('c'), $stopped->getEndedAt()?->format('c'));
         self::assertSame('Next task', $this->running($workspace, $member)->getDescription());
     }
 

@@ -14,18 +14,20 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Chart\BillableChartFactory;
+use App\Domain\Report\GroupTotals;
+use App\Domain\Report\ReportDimension;
+use App\Domain\Report\ReportQuery;
+use App\Domain\Report\ReportScope;
+use App\Domain\Report\TotalsRow;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
-use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Report\GroupBy;
 use App\Report\ReportFilter;
 use App\Repository\ClientRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\TagRepository;
-use App\Repository\TimeEntryRepository;
-use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -67,13 +69,8 @@ final class ReportSummary extends AbstractController
     #[LiveProp(writable: true, url: true)]
     public string $groupBy = 'project';
 
-    /**
-     * @var list<TimeEntry>|null
-     */
-    private ?array $entries = null;
-
     public function __construct(
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
         private readonly ClientRepository $clientRepository,
         private readonly TagRepository $tagRepository,
@@ -116,39 +113,19 @@ final class ReportSummary extends AbstractController
     }
 
     /**
-     * @return array{total: CarbonInterval, billable: CarbonInterval, nonBillable: CarbonInterval, amount: float, entries: int}
+     * @return array{total: CarbonInterval, billable: CarbonInterval, nonBillable: CarbonInterval, amounts: array<string, float>, entries: int}
      */
     #[ExposeInTemplate(name: 'totals')]
     public function totals(): array
     {
-        $billableHours = 0.0;
-        $nonBillableHours = 0.0;
-        $amount = 0.0;
-
-        foreach ($this->loadEntries() as $entry) {
-            $duration = $entry->getDuration();
-            if ($duration === null) {
-                continue;
-            }
-
-            $hours = $duration->totalHours;
-            if ($entry->isBillable()) {
-                $billableHours += $hours;
-                $rate = $entry->getProject()?->getHourlyRate();
-                if ($rate !== null) {
-                    $amount += $hours * $rate;
-                }
-            } else {
-                $nonBillableHours += $hours;
-            }
-        }
+        $totals = $this->reportQuery->periodTotals($this->scope());
 
         return [
-            'total' => Duration::fromHours($billableHours + $nonBillableHours),
-            'billable' => Duration::fromHours($billableHours),
-            'nonBillable' => Duration::fromHours($nonBillableHours),
-            'amount' => $amount,
-            'entries' => count($this->loadEntries()),
+            'total' => $totals->total(),
+            'billable' => $totals->billable(),
+            'nonBillable' => $totals->nonBillable(),
+            'amounts' => $totals->amounts,
+            'entries' => $totals->entries,
         ];
     }
 
@@ -159,7 +136,7 @@ final class ReportSummary extends AbstractController
         $days = max(1, (int) $start->startOfDay()->diffInDays($end->startOfDay()) + 1);
         $useWeekBuckets = $days > 62;
 
-        /** @var array<string, array{billable: float, nonBillable: float, label: string}> $buckets */
+        /** @var array<string, array{billable: int, nonBillable: int, label: string}> $buckets */
         $buckets = [];
         $cursor = $start->startOfDay();
         while ($cursor->lessThanOrEqualTo($end)) {
@@ -175,32 +152,24 @@ final class ReportSummary extends AbstractController
                 $cursor = $cursor->addDay();
             }
 
-            $buckets[$key] ??= ['billable' => 0.0, 'nonBillable' => 0.0, 'label' => $label];
+            $buckets[$key] ??= ['billable' => 0, 'nonBillable' => 0, 'label' => $label];
         }
 
-        foreach ($this->loadEntries() as $entry) {
-            $duration = $entry->getDuration();
-            $dateStart = $entry->getDateStart();
-            if ($duration === null || $dateStart === null) {
+        // Days and weeks are cut in PHP, in the app's time zone, which SQL cannot portably do.
+        foreach ($this->reportQuery->totals($this->scope(), ReportDimension::StartedAt) as $row) {
+            if (! $row->startedAt instanceof CarbonImmutable) {
                 continue;
             }
 
             $key = $useWeekBuckets
-                ? $dateStart->startOfWeek()
+                ? $row->startedAt->startOfWeek()
                     ->format('Y-m-d')
-                : $dateStart->format('Y-m-d');
+                : $row->startedAt->format('Y-m-d');
             if (! isset($buckets[$key])) {
                 continue;
             }
 
-            $bucket = &$buckets[$key];
-            if ($entry->isBillable()) {
-                $bucket['billable'] += $duration->totalHours;
-            } else {
-                $bucket['nonBillable'] += $duration->totalHours;
-            }
-
-            unset($bucket);
+            $buckets[$key][$row->billable ? 'billable' : 'nonBillable'] += $row->seconds;
         }
 
         $labels = [];
@@ -208,110 +177,79 @@ final class ReportSummary extends AbstractController
         $nonBillable = [];
         foreach ($buckets as $bucket) {
             $labels[] = $bucket['label'];
-            $billable[] = round($bucket['billable'], 2);
-            $nonBillable[] = round($bucket['nonBillable'], 2);
+            $billable[] = round($bucket['billable'] / 3600, 2);
+            $nonBillable[] = round($bucket['nonBillable'] / 3600, 2);
         }
 
         return $this->billableChartFactory->create($labels, $billable, $nonBillable);
     }
 
     /**
-     * @return list<array{label: string, color: ?string, sub: ?string, totalHours: float, billableHours: float, amount: float, tags: list<Tag>, children: list<array{label: string, totalHours: float, billableHours: float, amount: float, tags: list<Tag>}>}>
+     * Totals per group (project, client, tag or day), each with a child line per description.
+     *
+     * Amounts are per currency. A tag group counts an entry once for each tag it carries, so grouped
+     * by tag the groups can add up to more than the report total.
+     *
+     * @return list<array{label: string, color: ?string, sub: ?string, totalHours: float, billableHours: float, amounts: array<string, float>, tags: list<Tag>, children: list<array{label: string, totalHours: float, billableHours: float, amounts: array<string, float>, tags: list<Tag>}>}>
      */
     #[ExposeInTemplate(name: 'groups')]
     public function groups(): array
     {
         $groupBy = $this->groupByEnum();
-        /** @var array<string, array{label: string, color: ?string, sub: ?string, totalHours: float, billableHours: float, amount: float, tags: array<string, Tag>, children: array<string, array{label: string, totalHours: float, billableHours: float, amount: float, tags: array<string, Tag>}>}> $groups */
+        $scope = $this->scope();
+        $groupDimension = match ($groupBy) {
+            GroupBy::Project => ReportDimension::Project,
+            GroupBy::Client => ReportDimension::Client,
+            GroupBy::Day => ReportDimension::StartedAt,
+            GroupBy::Tag => ReportDimension::Tag,
+        };
+
+        /** @var array<string, GroupTotals> $groups */
         $groups = [];
 
-        foreach ($this->loadEntries() as $entry) {
-            $duration = $entry->getDuration();
-            if ($duration === null) {
+        foreach ($this->reportQuery->totals($scope, $groupDimension, ReportDimension::Description) as $row) {
+            [$key, $label, $color, $sub] = $this->groupIdentity($groupBy, $row);
+
+            $group = $groups[$key] ??= new GroupTotals($label, $color, $sub);
+            $group->add($row);
+            $group->child($this->childLabel($row))
+                ->add($row);
+        }
+
+        // Which tags each group and line carries comes from a second query; its sums are not used.
+        foreach ($this->reportQuery->totals($scope, $groupDimension, ReportDimension::Description, ReportDimension::Tag) as $row) {
+            [$key] = $this->groupIdentity($groupBy, $row);
+            $tag = $row->tagId instanceof Ulid ? $this->tagRepository->find($row->tagId) : null;
+            if (! isset($groups[$key]) || ! $tag instanceof Tag) {
                 continue;
             }
 
-            $hours = $duration->totalHours;
-            $project = $entry->getProject();
-            $rate = $project?->getHourlyRate();
-            $amount = $entry->isBillable() && $rate !== null ? $hours * $rate : 0.0;
-
-            [$key, $label, $color, $sub] = match ($groupBy) {
-                GroupBy::Project => [
-                    $project?->getId()?->toRfc4122() ?? '__none__',
-                    $project?->getName() ?? '(No project)',
-                    $project?->getColor(),
-                    $project?->getClient()?->getName(),
-                ],
-                GroupBy::Client => [
-                    $project?->getClient()?->getId()?->toRfc4122() ?? '__none__',
-                    $project?->getClient()?->getName() ?? '(No client)',
-                    null,
-                    null,
-                ],
-                GroupBy::Day => [
-                    $entry->getDateStart()?->format('Y-m-d') ?? '__none__',
-                    $entry->getDateStart()?->format('D, M j Y') ?? '(Unknown)',
-                    null,
-                    null,
-                ],
-                GroupBy::Tag => $this->tagGroupKey($entry),
-            };
-
-            $groups[$key] ??= [
-                'label' => $label,
-                'color' => $color,
-                'sub' => $sub,
-                'totalHours' => 0.0,
-                'billableHours' => 0.0,
-                'amount' => 0.0,
-                'tags' => [],
-                'children' => [],
-            ];
-            $groups[$key]['totalHours'] += $hours;
-            if ($entry->isBillable()) {
-                $groups[$key]['billableHours'] += $hours;
-            }
-
-            $groups[$key]['amount'] += $amount;
-
-            $description = $entry->getDescription();
-            $childKey = ($description === null || $description === '') ? '(no description)' : $description;
-            $child = $groups[$key]['children'][$childKey] ?? [
-                'label' => $childKey,
-                'totalHours' => 0.0,
-                'billableHours' => 0.0,
-                'amount' => 0.0,
-                'tags' => [],
-            ];
-            $child['totalHours'] += $hours;
-            if ($entry->isBillable()) {
-                $child['billableHours'] += $hours;
-            }
-
-            $child['amount'] += $amount;
-
-            foreach ($entry->getTags() as $tag) {
-                $tagKey = $tag->getId()?->toRfc4122() ?? $tag->getName();
-                $groups[$key]['tags'][$tagKey] = $tag;
-                $child['tags'][$tagKey] = $tag;
-            }
-
-            $groups[$key]['children'][$childKey] = $child;
+            $groups[$key]->tags[$tag->getId()?->toRfc4122() ?? $tag->getName()] = $tag;
+            $groups[$key]->child($this->childLabel($row))->tags[$tag->getId()?->toRfc4122() ?? $tag->getName()] = $tag;
         }
 
-        usort($groups, static fn (array $a, array $b): int => $b['totalHours'] <=> $a['totalHours']);
+        usort($groups, static fn (GroupTotals $a, GroupTotals $b): int => $b->seconds <=> $a->seconds);
 
-        return array_map(static function (array $group): array {
-            $children = array_map(static function (array $child): array {
-                $child['tags'] = array_values($child['tags']);
-                return $child;
-            }, array_values($group['children']));
-            usort($children, static fn (array $a, array $b): int => $b['totalHours'] <=> $a['totalHours']);
-            $group['children'] = $children;
-            $group['tags'] = array_values($group['tags']);
+        return array_map(static function (GroupTotals $group): array {
+            $children = array_values($group->children);
+            usort($children, static fn (GroupTotals $a, GroupTotals $b): int => $b->seconds <=> $a->seconds);
 
-            return $group;
+            return [
+                'label' => $group->label,
+                'color' => $group->color,
+                'sub' => $group->sub,
+                'totalHours' => $group->seconds / 3600,
+                'billableHours' => $group->billableSeconds / 3600,
+                'amounts' => $group->amounts,
+                'tags' => array_values($group->tags),
+                'children' => array_map(static fn (GroupTotals $child): array => [
+                    'label' => $child->label,
+                    'totalHours' => $child->seconds / 3600,
+                    'billableHours' => $child->billableSeconds / 3600,
+                    'amounts' => $child->amounts,
+                    'tags' => array_values($child->tags),
+                ], $children),
+            ];
         }, $groups);
     }
 
@@ -341,25 +279,46 @@ final class ReportSummary extends AbstractController
     }
 
     /**
-     * @return array{0: string, 1: string, 2: ?string, 3: ?string}
+     * @return array{0: string, 1: string, 2: ?string, 3: ?string} key, label, colour and sub-label
      */
-    private function tagGroupKey(TimeEntry $entry): array
+    private function groupIdentity(GroupBy $groupBy, TotalsRow $row): array
     {
-        $first = $entry->getTags()
-            ->first();
-        if ($first === false) {
-            return ['__none__', '(No tag)', null, null];
-        }
-
-        return [$first->getId()?->toRfc4122() ?? '__none__', $first->getName(), $first->getColor(), null];
+        return match ($groupBy) {
+            GroupBy::Project => [
+                $row->projectId?->toRfc4122() ?? '__none__',
+                $row->projectName ?? '(No project)',
+                $row->projectColor,
+                $row->clientName,
+            ],
+            GroupBy::Client => [
+                $row->clientId?->toRfc4122() ?? '__none__',
+                $row->clientName ?? '(No client)',
+                null,
+                null,
+            ],
+            GroupBy::Day => [
+                $row->startedAt?->format('Y-m-d') ?? '__none__',
+                $row->startedAt?->format('D, M j Y') ?? '(Unknown)',
+                null,
+                null,
+            ],
+            GroupBy::Tag => [
+                $row->tagId?->toRfc4122() ?? '__none__',
+                $row->tagName ?? '(No tag)',
+                $row->tagColor,
+                null,
+            ],
+        };
     }
 
-    /**
-     * @return list<TimeEntry>
-     */
-    private function loadEntries(): array
+    private function childLabel(TotalsRow $row): string
     {
-        return $this->entries ??= $this->timeEntryRepository->findForReport($this->currentUser(), $this->filter());
+        return ($row->description === null || $row->description === '') ? '(no description)' : $row->description;
+    }
+
+    private function scope(): ReportScope
+    {
+        return ReportScope::fromFilter($this->currentUser(), $this->filter());
     }
 
     private function filter(): ReportFilter

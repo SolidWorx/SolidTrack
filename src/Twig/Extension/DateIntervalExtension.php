@@ -22,7 +22,7 @@ final class DateIntervalExtension
     #[AsTwigFunction(name: 'format_interval')]
     public function formatDateInterval(CarbonInterval $interval, bool $humanReadable = true): string
     {
-        $interval = Duration::fromHours($interval->totalHours);
+        $interval = Duration::fromSeconds((int) round($interval->totalSeconds));
 
         if ($humanReadable) {
             return $interval->forHumans(short: true, parts: 3);

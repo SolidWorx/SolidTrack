@@ -19,8 +19,7 @@ use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
-use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
+use App\Enum\TimeEntrySource;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
@@ -278,12 +277,10 @@ final readonly class DemoWorkspaceSeeder
         $entry = new TimeEntry();
         $entry->setUser($user)
             ->setProject($demo->projects[$random->getInt(0, count($demo->projects) - 1)])
-            ->setDateStart($start)
-            ->setDateEnd($end)
+            ->reschedule($start, $end)
             ->setBillable($random->getInt(1, 5) !== 1)
             ->setDescription(self::DESCRIPTIONS[$random->getInt(0, count(self::DESCRIPTIONS) - 1)])
-            ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setEntryType($random->getInt(1, 4) === 1 ? TimeEntryType::TRACKING : TimeEntryType::MANUAL);
+            ->setSource($random->getInt(1, 4) === 1 ? TimeEntrySource::Timer : TimeEntrySource::Manual);
         $entry->addTag($demo->tags[$random->getInt(0, count($demo->tags) - 1)]);
 
         $this->entityManager->persist($entry);
@@ -297,12 +294,10 @@ final readonly class DemoWorkspaceSeeder
         $entry = new TimeEntry();
         $entry->setUser($demo->owner)
             ->setProject($demo->projects[0])
-            ->setDateStart(CarbonImmutable::now()->subMinutes(25))
-            ->setDateEnd(dateEnd: null)
+            ->reschedule(CarbonImmutable::now()->subMinutes(25), endedAt: null)
             ->setBillable(billable: true)
             ->setDescription('Working on the demo')
-            ->setStatus(TimeEntryStatus::TRACKING)
-            ->setEntryType(TimeEntryType::TRACKING);
+            ->setSource(TimeEntrySource::Timer);
         $this->entityManager->persist($entry);
     }
 }

@@ -15,8 +15,8 @@ namespace App\Twig\Components;
 
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Form\ManualTimeEntryType;
 use App\Repository\ProjectRepository;
 use App\Repository\TimeEntryRepository;
@@ -119,8 +119,8 @@ final class ManualTimeEntry extends AbstractController
             return null;
         }
 
-        $start = $entry->getDateStart();
-        $end = $entry->getDateEnd();
+        $start = $entry->getStartedAt();
+        $end = $entry->getEndedAt();
 
         if (! $start instanceof CarbonImmutable || ! $end instanceof CarbonImmutable || $end <= $start) {
             return null;
@@ -148,7 +148,7 @@ final class ManualTimeEntry extends AbstractController
         $entry
             ->setUser($user)
             ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setEntryType(TimeEntryType::MANUAL);
+            ->setSource(TimeEntrySource::Manual);
 
         $this->timeEntryRepository->save($entry);
 

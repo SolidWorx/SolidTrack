@@ -16,7 +16,6 @@ namespace App\Twig\Components;
 use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
-use App\Enum\TimeEntryStatus;
 use App\Form\TimeTrackerType;
 use App\Repository\TimeEntryRepository;
 use Carbon\CarbonImmutable;
@@ -119,9 +118,7 @@ final class TimeTracker extends AbstractController
         // The form is bound to $entry, so it mutates that same instance in place.
         $this->submitForm();
 
-        $entry
-            ->setDateEnd(CarbonImmutable::instance($this->clock->now()))
-            ->setStatus(TimeEntryStatus::COMPLETED);
+        $entry->complete(CarbonImmutable::instance($this->clock->now()));
 
         $this->timeEntryRepository->save($entry);
 

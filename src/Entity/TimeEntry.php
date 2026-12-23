@@ -13,9 +13,10 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
+use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use DateTimeInterface;
@@ -55,25 +56,32 @@ class TimeEntry implements Stringable, TenantAwareInterface
     private ?Project $project = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
-    private ?CarbonImmutable $dateStart = null;
+    private ?CarbonImmutable $startedAt = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    #[Assert\GreaterThan(propertyPath: 'dateStart', message: 'The end time must be after the start time.')]
-    private ?CarbonImmutable $dateEnd = null;
+    #[Assert\GreaterThan(propertyPath: 'startedAt', message: 'The end time must be after the start time.')]
+    private ?CarbonImmutable $endedAt = null;
+
+    /**
+     * Whole seconds between start and end. Null while the entry is running. It is derived from
+     * the two timestamps by {@see self::complete()}, {@see self::reschedule()} and the date setters,
+     * so reports can sum it in SQL; never set it by hand.
+     */
+    #[ORM\Column(name: 'duration_seconds', type: Types::INTEGER, nullable: true)]
+    private ?int $durationSeconds = null;
 
     #[ORM\Column]
     private bool $billable = true;
 
-    #[ORM\Column(length: 255, nullable: true)]
+    #[ORM\Column(length: 500, nullable: true)]
+    #[Assert\Length(max: 500)]
     private ?string $description = null;
 
     #[ORM\Column(enumType: TimeEntryStatus::class)]
     private ?TimeEntryStatus $status = null;
 
-    #[ORM\Column(enumType: TimeEntryType::class)]
-    private ?TimeEntryType $entryType = null;
-
-    private ?CarbonInterval $duration = null;
+    #[ORM\Column(enumType: TimeEntrySource::class)]
+    private ?TimeEntrySource $source = null;
 
     #[ORM\ManyToOne(inversedBy: 'timeEntries')]
     #[ORM\JoinColumn(nullable: false)]
@@ -119,28 +127,72 @@ class TimeEntry implements Stringable, TenantAwareInterface
         return $this;
     }
 
-    public function getDateStart(): ?CarbonImmutable
+    public function getStartedAt(): ?CarbonImmutable
     {
-        return $this->dateStart;
+        return $this->startedAt;
     }
 
-    public function setDateStart(?DateTimeInterface $dateStart): static
+    public function setStartedAt(?DateTimeInterface $startedAt): static
     {
-        $this->dateStart = $dateStart instanceof DateTimeInterface ? CarbonImmutable::instance($dateStart) : null;
+        $this->startedAt = $startedAt instanceof DateTimeInterface ? CarbonImmutable::instance($startedAt) : null;
+        $this->syncDuration();
 
         return $this;
     }
 
-    public function getDateEnd(): ?CarbonImmutable
+    public function getEndedAt(): ?CarbonImmutable
     {
-        return $this->dateEnd;
+        return $this->endedAt;
     }
 
-    public function setDateEnd(?DateTimeInterface $dateEnd): static
+    public function setEndedAt(?DateTimeInterface $endedAt): static
     {
-        $this->dateEnd = $dateEnd instanceof DateTimeInterface ? CarbonImmutable::instance($dateEnd) : null;
+        $this->endedAt = $endedAt instanceof DateTimeInterface ? CarbonImmutable::instance($endedAt) : null;
+        $this->syncDuration();
 
         return $this;
+    }
+
+    /**
+     * Stops the entry at the given time and marks it as completed.
+     */
+    public function complete(DateTimeInterface $endedAt): static
+    {
+        $this->setEndedAt($endedAt);
+        $this->status = TimeEntryStatus::COMPLETED;
+
+        return $this;
+    }
+
+    /**
+     * Moves the entry to a new start and end. An entry given an end time is complete, one without
+     * an end time is running.
+     */
+    public function reschedule(DateTimeInterface $startedAt, ?DateTimeInterface $endedAt): static
+    {
+        $this->startedAt = CarbonImmutable::instance($startedAt);
+        $this->endedAt = $endedAt instanceof DateTimeInterface ? CarbonImmutable::instance($endedAt) : null;
+        $this->status = $this->endedAt instanceof CarbonImmutable ? TimeEntryStatus::COMPLETED : TimeEntryStatus::RUNNING;
+        $this->syncDuration();
+
+        return $this;
+    }
+
+    public function getDurationSeconds(): ?int
+    {
+        return $this->durationSeconds;
+    }
+
+    /**
+     * Seconds the entry has been running at the given time; null unless it is running.
+     */
+    public function elapsedSeconds(DateTimeInterface $now): ?int
+    {
+        if ($this->status !== TimeEntryStatus::RUNNING || ! $this->startedAt instanceof CarbonImmutable) {
+            return null;
+        }
+
+        return max(0, $now->getTimestamp() - $this->startedAt->getTimestamp());
     }
 
     public function isBillable(): bool
@@ -179,7 +231,7 @@ class TimeEntry implements Stringable, TenantAwareInterface
         }
 
         return $this->project?->getName()
-            ?? $this->dateStart?->format('Y-m-d H:i')
+            ?? $this->startedAt?->format('Y-m-d H:i')
             ?? '';
     }
 
@@ -195,25 +247,25 @@ class TimeEntry implements Stringable, TenantAwareInterface
         return $this;
     }
 
-    public function getEntryType(): ?TimeEntryType
+    public function getSource(): ?TimeEntrySource
     {
-        return $this->entryType;
+        return $this->source;
     }
 
-    public function setEntryType(TimeEntryType $entryType): static
+    public function setSource(TimeEntrySource $source): static
     {
-        $this->entryType = $entryType;
+        $this->source = $source;
 
         return $this;
     }
 
     public function getDuration(): ?CarbonInterval
     {
-        if (! $this->dateStart instanceof CarbonImmutable || ! $this->dateEnd instanceof CarbonImmutable) {
+        if ($this->durationSeconds === null) {
             return null;
         }
 
-        return $this->duration ??= CarbonInterval::diff($this->dateStart, $this->dateEnd);
+        return Duration::fromSeconds($this->durationSeconds);
     }
 
     public function getUser(): ?User
@@ -256,8 +308,15 @@ class TimeEntry implements Stringable, TenantAwareInterface
     #[ORM\PreUpdate]
     public function syncRunningUser(): void
     {
-        $this->runningUserId = $this->status === TimeEntryStatus::TRACKING && $this->user instanceof User
+        $this->runningUserId = $this->status === TimeEntryStatus::RUNNING && $this->user instanceof User
             ? $this->user->getId()
+            : null;
+    }
+
+    private function syncDuration(): void
+    {
+        $this->durationSeconds = $this->startedAt instanceof CarbonImmutable && $this->endedAt instanceof CarbonImmutable
+            ? $this->endedAt->getTimestamp() - $this->startedAt->getTimestamp()
             : null;
     }
 }

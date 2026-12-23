@@ -21,7 +21,7 @@
             </twig:StatCard>
         </div>
         <div class="col-sm-6 col-xl">
-            <twig:StatCard :label="'Amount'|trans">${{ totals.amount|number_format(2, '.', ',') }}</twig:StatCard>
+            <twig:StatCard :label="'Amount'|trans">{% include 'components/_amounts.html.twig' with {amounts: totals.amounts} only %}</twig:StatCard>
         </div>
     </div>
 
@@ -56,11 +56,11 @@
                 <tbody>
                     {% for entry in entries %}
                         <tr>
-                            <td>{{ entry.dateStart ? entry.dateStart.format('M j, Y') : '—' }}</td>
+                            <td>{{ entry.startedAt ? entry.startedAt.format('M j, Y') : '—' }}</td>
                             <td>{{ entry.description ?: ('(no description)'|trans) }}</td>
                             <td>{% include 'components/_tag_chips.html.twig' with {tags: entry.tags} only %}</td>
-                            <td class="font-monospace text-tabular">{{ entry.dateStart ? entry.dateStart.format('H:i') : '—' }}</td>
-                            <td class="font-monospace text-tabular">{{ entry.dateEnd ? entry.dateEnd.format('H:i') : '—' }}</td>
+                            <td class="font-monospace text-tabular">{{ entry.startedAt ? entry.startedAt.format('H:i') : '—' }}</td>
+                            <td class="font-monospace text-tabular">{{ entry.endedAt ? entry.endedAt.format('H:i') : '—' }}</td>
                             <td class="text-end font-monospace text-tabular">
                                 <time>{{ entry.duration ? format_interval(entry.duration, true) : '—' }}</time>
                             </td>

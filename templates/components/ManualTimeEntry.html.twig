@@ -29,10 +29,10 @@
 
         <div class="row g-3 mt-0">
             <div class="col-md-6">
-                {{ form_row(form.dateStart) }}
+                {{ form_row(form.startedAt) }}
             </div>
             <div class="col-md-6">
-                {{ form_row(form.dateEnd) }}
+                {{ form_row(form.endedAt) }}
                 {% if duration %}
                     <div class="form-hint text-end">
                         {{ ux_icon('tabler:clock', {class: 'icon icon-sm'}) }}

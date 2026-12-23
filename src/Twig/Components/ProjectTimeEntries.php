@@ -14,15 +14,17 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Chart\BillableChartFactory;
+use App\Domain\Report\EntryRow;
+use App\Domain\Report\ReportDimension;
+use App\Domain\Report\ReportQuery;
+use App\Domain\Report\ReportScope;
 use App\Entity\Project;
 use App\Entity\Tag;
-use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Report\ReportFilter;
 use App\Repository\ProjectRepository;
 use App\Repository\TagRepository;
 use App\Repository\TimeEntryRepository;
-use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -65,13 +67,9 @@ final class ProjectTimeEntries extends AbstractController
     #[LiveProp(writable: true, url: true)]
     public int $page = 1;
 
-    /**
-     * @var list<TimeEntry>|null
-     */
-    private ?array $entries = null;
-
     public function __construct(
         private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
         private readonly TagRepository $tagRepository,
         private readonly ClockInterface $clock,
@@ -121,56 +119,29 @@ final class ProjectTimeEntries extends AbstractController
     }
 
     /**
-     * @return list<TimeEntry>
+     * @return list<EntryRow>
      */
     #[ExposeInTemplate(name: 'entries')]
     public function entries(): array
     {
-        return $this->timeEntryRepository->findForReport(
-            $this->currentUser(),
-            $this->filter(),
-            max(1, $this->page),
-            self::PER_PAGE,
-        );
+        return $this->reportQuery->entries($this->scope(), max(1, $this->page), self::PER_PAGE);
     }
 
     /**
-     * @return array{total: CarbonInterval, billable: CarbonInterval, nonBillable: CarbonInterval, amount: float, count: int, pages: int}
+     * @return array{total: CarbonInterval, billable: CarbonInterval, nonBillable: CarbonInterval, amounts: array<string, float>, count: int, pages: int}
      */
     #[ExposeInTemplate(name: 'totals')]
     public function totals(): array
     {
-        $billable = 0.0;
-        $nonBillable = 0.0;
-        $amount = 0.0;
-
-        foreach ($this->loadEntries() as $entry) {
-            $duration = $entry->getDuration();
-            if ($duration === null) {
-                continue;
-            }
-
-            $hours = $duration->totalHours;
-            if ($entry->isBillable()) {
-                $billable += $hours;
-                $rate = $entry->getProject()?->getHourlyRate();
-                if ($rate !== null) {
-                    $amount += $hours * $rate;
-                }
-            } else {
-                $nonBillable += $hours;
-            }
-        }
-
-        $count = $this->timeEntryRepository->countForReport($this->currentUser(), $this->filter());
+        $totals = $this->reportQuery->periodTotals($this->scope());
 
         return [
-            'total' => Duration::fromHours($billable + $nonBillable),
-            'billable' => Duration::fromHours($billable),
-            'nonBillable' => Duration::fromHours($nonBillable),
-            'amount' => $amount,
-            'count' => $count,
-            'pages' => max(1, (int) ceil($count / self::PER_PAGE)),
+            'total' => $totals->total(),
+            'billable' => $totals->billable(),
+            'nonBillable' => $totals->nonBillable(),
+            'amounts' => $totals->amounts,
+            'count' => $totals->entries,
+            'pages' => max(1, (int) ceil($totals->entries / self::PER_PAGE)),
         ];
     }
 
@@ -181,7 +152,7 @@ final class ProjectTimeEntries extends AbstractController
         $days = max(1, (int) $start->startOfDay()->diffInDays($end->startOfDay()) + 1);
         $useWeekBuckets = $days > 62;
 
-        /** @var array<string, array{billable: float, nonBillable: float, label: string}> $buckets */
+        /** @var array<string, array{billable: int, nonBillable: int, label: string}> $buckets */
         $buckets = [];
         $cursor = $start->startOfDay();
         while ($cursor->lessThanOrEqualTo($end)) {
@@ -197,32 +168,24 @@ final class ProjectTimeEntries extends AbstractController
                 $cursor = $cursor->addDay();
             }
 
-            $buckets[$key] ??= ['billable' => 0.0, 'nonBillable' => 0.0, 'label' => $label];
+            $buckets[$key] ??= ['billable' => 0, 'nonBillable' => 0, 'label' => $label];
         }
 
-        foreach ($this->loadEntries() as $entry) {
-            $duration = $entry->getDuration();
-            $dateStart = $entry->getDateStart();
-            if ($duration === null || $dateStart === null) {
+        // Days and weeks are cut in PHP, in the app's time zone, which SQL cannot portably do.
+        foreach ($this->reportQuery->totals($this->scope(), ReportDimension::StartedAt) as $row) {
+            if (! $row->startedAt instanceof CarbonImmutable) {
                 continue;
             }
 
             $key = $useWeekBuckets
-                ? $dateStart->startOfWeek()
+                ? $row->startedAt->startOfWeek()
                     ->format('Y-m-d')
-                : $dateStart->format('Y-m-d');
+                : $row->startedAt->format('Y-m-d');
             if (! isset($buckets[$key])) {
                 continue;
             }
 
-            $bucket = &$buckets[$key];
-            if ($entry->isBillable()) {
-                $bucket['billable'] += $duration->totalHours;
-            } else {
-                $bucket['nonBillable'] += $duration->totalHours;
-            }
-
-            unset($bucket);
+            $buckets[$key][$row->billable ? 'billable' : 'nonBillable'] += $row->seconds;
         }
 
         $labels = [];
@@ -230,8 +193,8 @@ final class ProjectTimeEntries extends AbstractController
         $nonBillable = [];
         foreach ($buckets as $bucket) {
             $labels[] = $bucket['label'];
-            $billable[] = round($bucket['billable'], 2);
-            $nonBillable[] = round($bucket['nonBillable'], 2);
+            $billable[] = round($bucket['billable'] / 3600, 2);
+            $nonBillable[] = round($bucket['nonBillable'] / 3600, 2);
         }
 
         return $this->billableChartFactory->create($labels, $billable, $nonBillable);
@@ -248,12 +211,9 @@ final class ProjectTimeEntries extends AbstractController
         ];
     }
 
-    /**
-     * @return list<TimeEntry>
-     */
-    private function loadEntries(): array
+    private function scope(): ReportScope
     {
-        return $this->entries ??= $this->timeEntryRepository->findForReport($this->currentUser(), $this->filter());
+        return ReportScope::fromFilter($this->currentUser(), $this->filter());
     }
 
     private function filter(): ReportFilter

@@ -15,8 +15,8 @@ namespace App\Domain\TimeTracking;
 
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -51,9 +51,7 @@ final readonly class TimerService
             $running = $this->timeEntryRepository->findActiveTrackersForUser($user);
 
             if ($running instanceof TimeEntry) {
-                $running
-                    ->setDateEnd($started)
-                    ->setStatus(TimeEntryStatus::COMPLETED);
+                $running->complete($started);
 
                 // Flushed on its own: inside one flush Doctrine runs inserts before updates, and the
                 // new running row would meet the old one on the unique constraint.
@@ -62,9 +60,9 @@ final readonly class TimerService
 
             $entry
                 ->setUser($user)
-                ->setDateStart($started)
-                ->setStatus(TimeEntryStatus::TRACKING)
-                ->setEntryType(TimeEntryType::TRACKING);
+                ->setStartedAt($started)
+                ->setStatus(TimeEntryStatus::RUNNING)
+                ->setSource(TimeEntrySource::Timer);
 
             $this->timeEntryRepository->save($entry);
 

@@ -162,7 +162,7 @@ final class WorkspaceConstraintsTest extends WorkspaceTestCase
 
         $this->inWorkspace($workspace, function () use ($first): void {
             $first->setStatus(TimeEntryStatus::COMPLETED)
-                ->setDateEnd(CarbonImmutable::now());
+                ->setEndedAt(CarbonImmutable::now());
             $this->entityManager()
                 ->flush();
         });

@@ -13,17 +13,17 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Report\EntryRow;
+use App\Domain\Report\ReportQuery;
+use App\Domain\Report\ReportScope;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
-use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Report\ReportFilter;
 use App\Repository\ClientRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\TagRepository;
-use App\Repository\TimeEntryRepository;
-use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -68,7 +68,7 @@ final class ReportDetailed extends AbstractController
     public int $page = 1;
 
     public function __construct(
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
         private readonly ClientRepository $clientRepository,
         private readonly TagRepository $tagRepository,
@@ -124,56 +124,28 @@ final class ReportDetailed extends AbstractController
     }
 
     /**
-     * @return list<TimeEntry>
+     * @return list<EntryRow>
      */
     #[ExposeInTemplate(name: 'entries')]
     public function entries(): array
     {
-        return $this->timeEntryRepository->findForReport(
-            $this->currentUser(),
-            $this->filter(),
-            max(1, $this->page),
-            self::PER_PAGE,
-        );
+        return $this->reportQuery->entries($this->scope(), max(1, $this->page), self::PER_PAGE);
     }
 
     /**
-     * @return array{total: CarbonInterval, billable: CarbonInterval, amount: float, count: int, pages: int}
+     * @return array{total: CarbonInterval, billable: CarbonInterval, amounts: array<string, float>, count: int, pages: int}
      */
     #[ExposeInTemplate(name: 'totals')]
     public function totals(): array
     {
-        $filter = $this->filter();
-        $user = $this->currentUser();
-        $total = 0.0;
-        $billable = 0.0;
-        $amount = 0.0;
-
-        foreach ($this->timeEntryRepository->findForReport($user, $filter) as $entry) {
-            $duration = $entry->getDuration();
-            if ($duration === null) {
-                continue;
-            }
-
-            $hours = $duration->totalHours;
-            $total += $hours;
-            if ($entry->isBillable()) {
-                $billable += $hours;
-                $rate = $entry->getProject()?->getHourlyRate();
-                if ($rate !== null) {
-                    $amount += $hours * $rate;
-                }
-            }
-        }
-
-        $count = $this->timeEntryRepository->countForReport($user, $filter);
+        $totals = $this->reportQuery->periodTotals($this->scope());
 
         return [
-            'total' => Duration::fromHours($total),
-            'billable' => Duration::fromHours($billable),
-            'amount' => $amount,
-            'count' => $count,
-            'pages' => max(1, (int) ceil($count / self::PER_PAGE)),
+            'total' => $totals->total(),
+            'billable' => $totals->billable(),
+            'amounts' => $totals->amounts,
+            'count' => $totals->entries,
+            'pages' => max(1, (int) ceil($totals->entries / self::PER_PAGE)),
         ];
     }
 
@@ -197,6 +169,11 @@ final class ReportDetailed extends AbstractController
             'tags' => $this->tagRepository->findBy([], ['name' => 'ASC']),
             'groupByOptions' => [],
         ];
+    }
+
+    private function scope(): ReportScope
+    {
+        return ReportScope::fromFilter($this->currentUser(), $this->filter());
     }
 
     private function filter(): ReportFilter
