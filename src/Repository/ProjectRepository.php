@@ -17,6 +17,7 @@ use App\Entity\Project;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use SolidWorx\Platform\PlatformBundle\Repository\EntityRepository;
+use SortDirection;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 
 /**
@@ -37,7 +38,7 @@ final class ProjectRepository extends EntityRepository
     public function listing(bool $includeArchived = false): array
     {
         $qb = $this->createQueryBuilder('p')
-            ->orderBy('p.name', 'ASC');
+            ->orderBy('p.name', SortDirection::Ascending);
 
         if (! $includeArchived) {
             $qb->where("p.status = 'active'");
@@ -55,7 +56,7 @@ final class ProjectRepository extends EntityRepository
     public function pickerQueryBuilder(iterable $keep = []): QueryBuilder
     {
         $qb = $this->createQueryBuilder('p')
-            ->orderBy('p.name', 'ASC');
+            ->orderBy('p.name', SortDirection::Ascending);
 
         $conditions = ["p.status = 'active'"];
         foreach ($keep as $index => $item) {
