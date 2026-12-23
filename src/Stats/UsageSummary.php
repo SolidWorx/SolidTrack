@@ -16,25 +16,27 @@ namespace App\Stats;
 use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 
 final readonly class UsageSummary
 {
+    /**
+     * @param list<Money> $amounts what the billable time is worth, one amount per currency
+     */
     public function __construct(
         public CarbonInterval $totalDuration,
         public CarbonInterval $billableDuration,
-        public float $amount,
-        public ?string $currency,
+        public array $amounts,
         public ?CarbonImmutable $lastActivity,
     ) {
     }
 
-    public static function empty(?string $currency = null): self
+    public static function empty(): self
     {
         return new self(
-            Duration::fromHours(0.0),
-            Duration::fromHours(0.0),
-            0.0,
-            $currency,
+            Duration::fromSeconds(0),
+            Duration::fromSeconds(0),
+            [],
             lastActivity: null,
         );
     }

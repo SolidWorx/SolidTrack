@@ -13,30 +13,34 @@ declare(strict_types=1);
 
 namespace App\Form;
 
+use SolidWorx\Platform\PlatformBundle\Money\Currency;
+use SolidWorx\Platform\PlatformBundle\Money\Form\MoneyType;
 use Symfony\Component\Form\AbstractType;
-use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
 
 /**
+ * Edits one project's rate, in the currency the project is billed in.
+ *
  * @extends AbstractType<mixed>
  */
 final class InlineRateType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $builder->add('hourlyRate', NumberType::class, [
+        $builder->add('rate', MoneyType::class, [
             'required' => false,
-            'scale' => 2,
-            'constraints' => [
-                new GreaterThanOrEqual(value: 0, message: 'Rate must be 0 or greater.'),
-            ],
+            'currency' => $options['currency'],
+            // The input is a number field, which always submits a dot as the decimal separator.
+            'locale' => 'en',
+            'constraints' => [RateConstraint::nonNegative()],
         ]);
     }
 
     public function configureOptions(OptionsResolver $resolver): void
     {
+        $resolver->setRequired('currency');
+        $resolver->setAllowedTypes('currency', [Currency::class, 'string']);
         $resolver->setDefaults([
             'data_class' => null,
             'csrf_protection' => false,

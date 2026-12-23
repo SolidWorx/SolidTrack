@@ -16,6 +16,7 @@ namespace App\Tests\Domain\Report;
 use App\Domain\Report\ReportDimension;
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
+use App\Domain\Report\TotalsRow;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
@@ -28,6 +29,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use function array_map;
 use function range;
 
@@ -56,7 +58,7 @@ final class ReportQueryTest extends WorkspaceTestCase
     public function testARunningEntryAddsItsElapsedTimeToTodaysTotalButNotToTheSqlSum(): void
     {
         $now = CarbonImmutable::parse('2026-06-17 12:00:00');
-        $project = $this->project('Site', 'USD', 60.0);
+        $project = $this->project('Site', 'USD', '60');
 
         $this->entry($project, '2026-06-17 08:00:00', '2026-06-17 09:00:00');
         $running = new TimeEntry();
@@ -76,7 +78,7 @@ final class ReportQueryTest extends WorkspaceTestCase
         self::assertSame(3600 + 1800, $live->totalSeconds);
         self::assertSame(3600 + 1800, $live->billableSeconds);
         self::assertSame(2, $live->entries);
-        self::assertEqualsWithDelta(90.0, $live->amounts['USD'], 0.000001);
+        self::assertSame(['90.00 USD'], array_map(strval(...), $live->amounts()));
     }
 
     public function testARunningEntryFromBeforeThePeriodIsNotCounted(): void
@@ -96,9 +98,9 @@ final class ReportQueryTest extends WorkspaceTestCase
 
     public function testAmountsStaySeparatePerCurrency(): void
     {
-        $usd = $this->project('Site', 'USD', 100.0);
-        $eur = $this->project('Portal', 'EUR', 80.0);
-        $other = $this->project('App', 'USD', 50.0);
+        $usd = $this->project('Site', 'USD', '100');
+        $eur = $this->project('Portal', 'EUR', '80');
+        $other = $this->project('App', 'USD', '50');
 
         $this->entry($usd, '2026-06-01 09:00:00', '2026-06-01 10:00:00'); // 100 USD
         $this->entry($other, '2026-06-02 09:00:00', '2026-06-02 11:00:00'); // 100 USD
@@ -106,27 +108,26 @@ final class ReportQueryTest extends WorkspaceTestCase
 
         $totals = $this->reportQuery->periodTotals(new ReportScope($this->user));
 
-        self::assertEqualsCanonicalizing(['USD', 'EUR'], array_keys($totals->amounts));
-        self::assertEqualsWithDelta(200.0, $totals->amounts['USD'], 0.000001);
-        self::assertEqualsWithDelta(120.0, $totals->amounts['EUR'], 0.000001);
+        // One amount per currency, ordered by currency code, never added together.
+        self::assertSame(['120.00 EUR', '200.00 USD'], array_map(strval(...), $totals->amounts()));
         self::assertSame(16200, $totals->totalSeconds);
     }
 
     public function testEveryGroupCarriesItsRateAndCurrency(): void
     {
-        $usd = $this->project('Site', 'USD', 100.0);
+        $usd = $this->project('Site', 'USD', '100');
         $client = $usd->getClient();
         self::assertNotNull($client);
-        $app = $this->project('App', 'USD', 50.0, $client);
+        $app = $this->project('App', 'USD', '50', $client);
         $this->entry($usd, '2026-06-01 09:00:00', '2026-06-01 10:00:00');
         $this->entry($app, '2026-06-02 09:00:00', '2026-06-02 11:00:00');
 
         // Grouped by client, the two rates still come back as separate groups.
         $rows = $this->reportQuery->totals(new ReportScope($this->user), ReportDimension::Client);
 
-        $rates = array_map(static fn ($row): ?float => $row->rate, $rows);
+        $rates = array_map(static fn (TotalsRow $row): ?int => $row->rateMinor, $rows);
         sort($rates);
-        self::assertSame([50.0, 100.0], $rates);
+        self::assertSame([5000, 10000], $rates);
         foreach ($rows as $row) {
             self::assertSame('USD', $row->currency);
             self::assertTrue($row->clientId?->equals($client->getId()) ?? false);
@@ -135,7 +136,7 @@ final class ReportQueryTest extends WorkspaceTestCase
 
     public function testTheTagFilterBindsUlidsOnEveryDatabase(): void
     {
-        $project = $this->project('Site', 'USD', 100.0);
+        $project = $this->project('Site', 'USD', '100');
         $backend = $this->tag('Backend');
         $design = $this->tag('Design');
         $ops = $this->tag('Ops');
@@ -170,7 +171,7 @@ final class ReportQueryTest extends WorkspaceTestCase
 
     public function testEntriesComeBackNewestFirstInPagesWithTheirTags(): void
     {
-        $project = $this->project('Site', 'USD', 100.0);
+        $project = $this->project('Site', 'USD', '100');
         $tag = $this->tag('Backend');
 
         foreach (range(1, 5) as $day) {
@@ -208,7 +209,7 @@ final class ReportQueryTest extends WorkspaceTestCase
     #[DataProvider('billableFilters')]
     public function testTheBillableFilterNarrowsTheTotals(?bool $billable, int $seconds): void
     {
-        $project = $this->project('Site', 'USD', 100.0);
+        $project = $this->project('Site', 'USD', '100');
         $this->entry($project, '2026-06-01 09:00:00', '2026-06-01 11:00:00');
         $this->entry($project, '2026-06-02 09:00:00', '2026-06-02 10:00:00', billable: false);
 
@@ -219,7 +220,7 @@ final class ReportQueryTest extends WorkspaceTestCase
 
     public function testTotalsNeverIncludeAnotherWorkspacesEntries(): void
     {
-        $project = $this->project('Site', 'USD', 100.0);
+        $project = $this->project('Site', 'USD', '100');
         $this->entry($project, '2026-06-01 09:00:00', '2026-06-01 10:00:00');
         self::assertSame(3600, $this->reportQuery->periodTotals(new ReportScope($this->user))->totalSeconds);
 
@@ -235,7 +236,7 @@ final class ReportQueryTest extends WorkspaceTestCase
         self::assertSame([0, 0, [], []], $inOther);
     }
 
-    private function project(string $name, string $currency, ?float $rate, ?Client $client = null): Project
+    private function project(string $name, string $currency, ?string $rate, ?Client $client = null): Project
     {
         if (! $client instanceof Client) {
             $client = new Client();
@@ -247,7 +248,7 @@ final class ReportQueryTest extends WorkspaceTestCase
         $project = new Project();
         $project->setName($name);
         $project->setClient($client);
-        $project->setHourlyRate($rate);
+        $project->setRate($rate === null ? null : Money::of($rate, $project->getCurrency()));
         $this->em->persist($project);
         $this->em->flush();
 

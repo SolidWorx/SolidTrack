@@ -47,13 +47,11 @@
                            :numeric="false">—</twig:StatCard>
         {% else %}
             <twig:StatCard :label="'Earnings · estimate'|trans" tone="text-primary">
-                {% for currency, amount in stats.week_earnings|slice(0, 1, true) %}
-                    {{ amount|format_currency(currency) }}
-                {% endfor %}
+                {{ stats.week_earnings|first|money }}
 
                 <twig:block name="footer">
-                    {% for currency, amount in stats.week_earnings|slice(1, null, true) %}
-                        <div class="text-secondary">+ {{ amount|format_currency(currency) }}</div>
+                    {% for amount in stats.week_earnings|slice(1) %}
+                        <div class="text-secondary">+ {{ amount|money }}</div>
                     {% endfor %}
                     <div class="text-secondary">{{ 'This week'|trans }}</div>
                 </twig:block>

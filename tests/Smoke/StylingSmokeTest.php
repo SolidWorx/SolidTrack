@@ -23,6 +23,7 @@ use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 
 /**
  * Every page renders.
@@ -68,7 +69,7 @@ final class StylingSmokeTest extends WorkspaceTestCase
             $project = new Project();
             $project->setName('Marketing Website');
             $project->setClient($clientEntity)
-                ->setHourlyRate(100.0);
+                ->setRate(Money::of('100', 'USD'));
             $em->persist($project);
 
             $tag = new Tag();

@@ -27,6 +27,7 @@ use InvalidArgumentException;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantManager;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -193,14 +194,15 @@ final readonly class DemoWorkspaceSeeder
      */
     private function createProjects(array $clients, Randomizer $random): array
     {
-        $rates = [null, 60.0, 75.0, 90.0, 110.0, 140.0];
+        $rates = [null, 60, 75, 90, 110, 140];
         $projects = [];
         foreach (self::PROJECT_NAMES as $index => $name) {
             $project = new Project();
             $project->setName($name);
             $project->setClient($clients[$index % count($clients)])
-                ->setHourlyRate($rates[$random->getInt(0, count($rates) - 1)])
                 ->setColor(self::TAGS[$index % count(self::TAGS)][1]);
+            $rate = $rates[$random->getInt(0, count($rates) - 1)];
+            $project->setRate($rate === null ? null : Money::of($rate, $project->getCurrency()));
             $this->entityManager->persist($project);
             $projects[] = $project;
         }

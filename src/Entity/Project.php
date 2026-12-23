@@ -13,11 +13,16 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Domain\Rate\DefaultCurrency;
 use App\Enum\ProjectStatus;
 use App\Repository\ProjectRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use InvalidArgumentException;
+use SolidWorx\Platform\PlatformBundle\Money\Currency;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
@@ -26,6 +31,7 @@ use Symfony\Bridge\Doctrine\Types\UlidType;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Validator\Constraints as Assert;
+use function sprintf;
 
 #[ORM\Entity(repositoryClass: ProjectRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
@@ -52,8 +58,11 @@ class Project implements Stringable, TenantAwareInterface
     #[ORM\Column()]
     private string $name = '';
 
-    #[ORM\Column(nullable: true)]
-    private ?float $hourlyRate = null;
+    /**
+     * The hourly rate in minor units of the project's currency (see {@see self::getCurrency()}).
+     */
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    private ?int $rateMinor = null;
 
     #[ORM\Column(length: 7)]
     #[Assert\NotBlank]
@@ -91,14 +100,40 @@ class Project implements Stringable, TenantAwareInterface
         return $this;
     }
 
-    public function getHourlyRate(): ?float
+    /**
+     * The currency of the project's rate: its client's, or the app default when the client has none.
+     */
+    public function getCurrency(): Currency
     {
-        return $this->hourlyRate;
+        return DefaultCurrency::resolve($this->client?->getCurrency());
     }
 
-    public function setHourlyRate(?float $hourlyRate): static
+    public function getRateMinor(): ?int
     {
-        $this->hourlyRate = $hourlyRate;
+        return $this->rateMinor;
+    }
+
+    public function getRate(): ?Money
+    {
+        return $this->rateMinor === null ? null : Money::ofMinor($this->rateMinor, $this->getCurrency());
+    }
+
+    /**
+     * @throws InvalidArgumentException when the rate is negative or not in the project's currency
+     */
+    public function setRate(?Money $rate): static
+    {
+        if ($rate instanceof Money) {
+            if ($rate->isNegative()) {
+                throw new InvalidArgumentException('A rate cannot be negative.');
+            }
+
+            if (! $rate->getCurrency()->equals($this->getCurrency())) {
+                throw new InvalidArgumentException(sprintf('The rate is in %s but the project is in %s.', $rate->getCurrency(), $this->getCurrency()));
+            }
+        }
+
+        $this->rateMinor = $rate?->getAmountMinor();
 
         return $this;
     }

@@ -48,11 +48,7 @@
                                 {% endif %}
                             </td>
                             <td class="text-end font-monospace text-tabular">
-                                {% if s.amount > 0 and s.currency %}
-                                    {{ s.amount|format_currency(s.currency) }}
-                                {% else %}
-                                    <span class="text-secondary">—</span>
-                                {% endif %}
+                                {% include 'components/_amounts.html.twig' with {amounts: s.amounts} only %}
                             </td>
                             <td>
                                 {% if s.lastActivity %}
@@ -88,11 +84,7 @@
                             <td colspan="3" class="text-end">{{ 'Totals'|trans }}</td>
                             <td class="text-end font-monospace text-tabular"><time>{{ format_interval(totals.tracked, true) }}</time></td>
                             <td class="text-end font-monospace text-tabular" colspan="3">
-                                {% if totals.earnings is empty %}
-                                    <span class="text-secondary">—</span>
-                                {% else %}
-                                    {{ totals.earnings|map((amount, currency) => amount|format_currency(currency))|join(' · ') }}
-                                {% endif %}
+                                {% include 'components/_amounts.html.twig' with {amounts: totals.earnings} only %}
                             </td>
                         </tr>
                     </tfoot>

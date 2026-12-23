@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Report;
 
+use App\Domain\Rate\AmountCalculator;
+use App\Domain\Rate\RateBucket;
 use App\Entity\Tag;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 
 /**
  * Running totals of one report group, or of one line inside a group, while rows are added to it.
@@ -25,9 +28,9 @@ final class GroupTotals
     public int $billableSeconds = 0;
 
     /**
-     * @var array<string, float> keyed by currency code
+     * @var list<RateBucket>
      */
-    public array $amounts = [];
+    private array $buckets = [];
 
     /**
      * @var array<string, Tag> keyed by tag id (RFC 4122)
@@ -53,10 +56,20 @@ final class GroupTotals
             $this->billableSeconds += $row->seconds;
         }
 
-        $amount = $row->amount();
-        if ($amount !== null && $row->currency !== null) {
-            $this->amounts[$row->currency] = ($this->amounts[$row->currency] ?? 0.0) + $amount;
+        $bucket = $row->bucket();
+        if ($bucket instanceof RateBucket) {
+            $this->buckets[] = $bucket;
         }
+    }
+
+    /**
+     * What the group's billable time is worth: one amount per currency, worked out per rate bucket.
+     *
+     * @return list<Money>
+     */
+    public function amounts(): array
+    {
+        return new AmountCalculator()->amounts($this->buckets);
     }
 
     public function child(string $label): self

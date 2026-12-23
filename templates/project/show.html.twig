@@ -63,11 +63,7 @@
         </div>
         <div class="col-sm-6 col-xl">
             <twig:StatCard :label="'Earned'|trans" :hint="'All time'|trans">
-                {% if summary.amount > 0 and summary.currency %}
-                    {{ summary.amount|format_currency(summary.currency) }}
-                {% else %}
-                    <span class="text-secondary">—</span>
-                {% endif %}
+                {% include 'components/_amounts.html.twig' with {amounts: summary.amounts} only %}
             </twig:StatCard>
         </div>
         <div class="col-sm-6 col-xl">
