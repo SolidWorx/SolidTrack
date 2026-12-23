@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seed;
 
+use App\Domain\Time\TimeContext;
 use App\Domain\Workspace\WorkspaceProvisioner;
 use App\Entity\Client;
 use App\Entity\Project;
@@ -38,7 +39,7 @@ use function sprintf;
  * Builds the "Demo Agency" workspace that development and manual testing run against.
  *
  * The data is deterministic for a given seed so screenshots and bug reports are reproducible.
- * Day boundaries are UTC: users have no timezone setting yet.
+ * Days and weeks are cut in the workspace timezone.
  * @see \App\Tests\Domain\Seed\DemoWorkspaceSeederTest
  */
 final readonly class DemoWorkspaceSeeder
@@ -95,6 +96,7 @@ final readonly class DemoWorkspaceSeeder
         private WorkspaceProvisioner $workspaces,
         private TenantManager $tenantManager,
         private UserPasswordHasherInterface $passwordHasher,
+        private TimeContext $timeContext,
         #[AutowireIterator(tag: DemoSeedContributor::TAG)]
         private iterable $contributors = [],
     ) {
@@ -116,7 +118,8 @@ final readonly class DemoWorkspaceSeeder
         }
 
         $random = new Randomizer(new Mt19937($seed));
-        $today = CarbonImmutable::instance($today ?? CarbonImmutable::now())->startOfDay();
+        $workspace = $this->timeContext->workspace();
+        $today = $this->timeContext->dayOf($today ?? $this->timeContext->now($workspace), $workspace)->localStart();
 
         $demo = $this->entityManager->wrapInTransaction(function () use ($members, $weeks, $today, $random): DemoWorkspace {
             $owner = $this->createUser('owner@demo-agency.test', 'Olivia', 'Owner');
@@ -229,8 +232,7 @@ final readonly class DemoWorkspaceSeeder
 
     private function createTimeEntries(DemoWorkspace $demo, int $weeks, CarbonImmutable $today, Randomizer $random): void
     {
-        $firstDay = $today->subWeeks($weeks)
-            ->startOfWeek();
+        $firstDay = $this->timeContext->weekOf($today->subWeeks($weeks), $this->timeContext->workspace())->localStart();
 
         foreach ($demo->everyone() as $user) {
             $day = $firstDay;

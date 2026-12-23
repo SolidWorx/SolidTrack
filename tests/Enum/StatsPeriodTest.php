@@ -13,43 +13,23 @@ declare(strict_types=1);
 
 namespace App\Tests\Enum;
 
+use App\Domain\Time\PeriodIntent;
 use App\Enum\StatsPeriod;
-use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(StatsPeriod::class)]
 final class StatsPeriodTest extends TestCase
 {
-    public function testAllTimeHasNoRange(): void
+    public function testAllTimeHasNoPeriod(): void
     {
-        $now = CarbonImmutable::parse('2026-05-28 14:00:00');
-
-        self::assertNull(StatsPeriod::AllTime->range($now));
+        self::assertNull(StatsPeriod::AllTime->intent());
     }
 
-    public function testMonthRangeCoversCurrentCalendarMonth(): void
+    public function testMonthAndYearResolveThroughThePeriodResolver(): void
     {
-        $now = CarbonImmutable::parse('2026-05-28 14:00:00');
-
-        $range = StatsPeriod::Month->range($now);
-        self::assertNotNull($range);
-        [$from, $to] = $range;
-
-        self::assertSame('2026-05-01 00:00:00', $from->format('Y-m-d H:i:s'));
-        self::assertSame('2026-05-31 23:59:59', $to->format('Y-m-d H:i:s'));
-    }
-
-    public function testYearRangeCoversCurrentCalendarYear(): void
-    {
-        $now = CarbonImmutable::parse('2026-05-28 14:00:00');
-
-        $range = StatsPeriod::Year->range($now);
-        self::assertNotNull($range);
-        [$from, $to] = $range;
-
-        self::assertSame('2026-01-01 00:00:00', $from->format('Y-m-d H:i:s'));
-        self::assertSame('2026-12-31 23:59:59', $to->format('Y-m-d H:i:s'));
+        self::assertSame(PeriodIntent::ThisMonth, StatsPeriod::Month->intent());
+        self::assertSame(PeriodIntent::ThisYear, StatsPeriod::Year->intent());
     }
 
     public function testLabels(): void

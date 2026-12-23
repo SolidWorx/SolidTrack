@@ -17,6 +17,7 @@ use App\Domain\Archive\ArchiveService;
 use App\Domain\Archive\ItemUsage;
 use App\Domain\Rate\AmountCalculator;
 use App\Domain\Report\ReportQuery;
+use App\Domain\Time\TimeContext;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Enum\StatsPeriod;
@@ -26,7 +27,6 @@ use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
-use Psr\Clock\ClockInterface;
 use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
@@ -54,7 +54,7 @@ final class ProjectList extends AbstractController
         private readonly ProjectRepository $projectRepository,
         private readonly ReportQuery $reportQuery,
         private readonly ArchiveService $archiveService,
-        private readonly ClockInterface $clock,
+        private readonly TimeContext $timeContext,
     ) {
     }
 
@@ -124,9 +124,14 @@ final class ProjectList extends AbstractController
     private function resolvePeriod(): array
     {
         $period = StatsPeriod::tryFrom($this->period) ?? StatsPeriod::AllTime;
-        $range = $period->range(CarbonImmutable::instance($this->clock->now()));
+        $intent = $period->intent();
+        if ($intent === null) {
+            return [null, null];
+        }
 
-        return $range ?? [null, null];
+        $resolved = $this->timeContext->period($intent);
+
+        return [$resolved->start, $resolved->end];
     }
 
     private function currentUser(): User

@@ -55,7 +55,7 @@ final class Version20261223120000 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $table = $schema->getTable(Project::TABLE_NAME);
-        if (!$table->hasColumn('rate_minor')) {
+        if (! $table->hasColumn('rate_minor')) {
             $table
                 ->addColumn('rate_minor', Types::BIGINT, ['notnull' => false]);
         }

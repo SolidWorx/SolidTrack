@@ -1,15 +1,15 @@
 {% extends 'layouts/base.html.twig' %}
 
-{% set hour = 'now'|date('G') %}
+{% set hour = now.format('G') %}
 {% set greeting = hour < 12 ? 'Good morning'|trans : (hour < 18 ? 'Good afternoon'|trans : 'Good evening'|trans) %}
 {% set display_name = app.user.firstName ?: (app.user.email|split('@')|first) %}
 
-{# The dashboard's figures are all scoped to the current (Monday-start) week, so
-   the header action drills into the detailed report for exactly that range. #}
-{% set week_from = 'monday this week'|date('Y-m-d') %}
-{% set week_to = 'sunday this week'|date('Y-m-d') %}
+{# The dashboard's figures are all scoped to the user's current week, so the
+   header action drills into the detailed report for exactly that range. #}
+{% set week_from = week.fromDate %}
+{% set week_to = week.toDate %}
 
-{% block page_pretitle %}{{ 'now'|date('l, F j, Y') }}{% endblock %}
+{% block page_pretitle %}{{ now|user_date('full') }}{% endblock %}
 {% block page_title %}{{ greeting }}, {{ display_name }}{% endblock %}
 
 {% block page_title_actions %}

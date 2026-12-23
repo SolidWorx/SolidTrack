@@ -168,6 +168,7 @@ final class DemoWorkspaceSeederTest extends KernelTestCase
             static::getContainer()->get(\App\Domain\Workspace\WorkspaceProvisioner::class),
             static::getContainer()->get(TenantManager::class),
             static::getContainer()->get(\Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface::class),
+            static::getContainer()->get(\App\Domain\Time\TimeContext::class),
             [$contributor],
         );
 

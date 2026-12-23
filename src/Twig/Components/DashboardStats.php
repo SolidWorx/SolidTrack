@@ -15,8 +15,9 @@ namespace App\Twig\Components;
 
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
+use App\Domain\Time\PeriodIntent;
+use App\Domain\Time\TimeContext;
 use App\Entity\User;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
@@ -34,6 +35,7 @@ final class DashboardStats extends AbstractController
 
     public function __construct(
         private readonly ReportQuery $reportQuery,
+        private readonly TimeContext $timeContext,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -53,11 +55,11 @@ final class DashboardStats extends AbstractController
     public function stats(): array
     {
         $user = $this->currentUser();
-        $now = CarbonImmutable::instance($this->clock->now());
+        $now = $this->clock->now();
 
         // Completed entries are summed in SQL; the running timer's time so far is added on top.
-        $today = $this->reportQuery->livePeriodTotals(new ReportScope($user, $now->startOfDay(), $now->endOfDay()), $now);
-        $week = $this->reportQuery->livePeriodTotals(new ReportScope($user, $now->startOfWeek(), $now->endOfWeek()), $now);
+        $today = $this->reportQuery->livePeriodTotals(ReportScope::forPeriod($user, $this->timeContext->period(PeriodIntent::Today)), $now);
+        $week = $this->reportQuery->livePeriodTotals(ReportScope::forPeriod($user, $this->timeContext->period(PeriodIntent::ThisWeek)), $now);
 
         return [
             'today_total' => $today->total(),

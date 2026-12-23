@@ -16,6 +16,9 @@ namespace App\Twig\Components;
 use App\Domain\Report\EntryRow;
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
+use App\Domain\Time\Period;
+use App\Domain\Time\PeriodIntent;
+use App\Domain\Time\TimeContext;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
@@ -23,10 +26,8 @@ use App\Entity\User;
 use App\Report\FilterChoices;
 use App\Report\ReportFilter;
 use App\Repository\ProjectRepository;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
-use Psr\Clock\ClockInterface;
 use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Uid\Ulid;
@@ -74,7 +75,7 @@ final class ReportDetailed extends AbstractController
         private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
         private readonly FilterChoices $filterChoices,
-        private readonly ClockInterface $clock,
+        private readonly TimeContext $timeContext,
     ) {
     }
 
@@ -100,17 +101,20 @@ final class ReportDetailed extends AbstractController
     public function mount(): void
     {
         if ($this->from === '' || $this->to === '') {
-            $now = CarbonImmutable::instance($this->clock->now());
-            if ($this->from === '') {
-                $this->from = $now->startOfWeek()
-                    ->format('Y-m-d');
-            }
-
-            if ($this->to === '') {
-                $this->to = $now->endOfWeek()
-                    ->format('Y-m-d');
-            }
+            $week = $this->timeContext->period(PeriodIntent::ThisWeek);
+            $this->from = $this->from !== '' ? $this->from : $week->fromDate();
+            $this->to = $this->to !== '' ? $this->to : $week->toDate();
         }
+    }
+
+    /**
+     * The timezone the report's dates and times are shown in, for the header.
+     */
+    #[ExposeInTemplate(name: 'timezone')]
+    public function timezone(): string
+    {
+        return $this->period()
+            ->timezoneName();
     }
 
     #[LiveAction]
@@ -170,13 +174,17 @@ final class ReportDetailed extends AbstractController
     private function filter(): ReportFilter
     {
         return ReportFilter::fromScalars(
-            from: $this->from,
-            to: $this->to,
+            period: $this->period(),
             projectId: $this->projectId !== '' ? $this->projectId : null,
             clientId: $this->clientId !== '' ? $this->clientId : null,
             tagIds: array_values(array_filter($this->tagIds, static fn (string $id): bool => $id !== '')),
             billable: $this->billable !== '' ? $this->billable : null,
         );
+    }
+
+    private function period(): Period
+    {
+        return $this->timeContext->range($this->from, $this->to);
     }
 
     private function currentUser(): User

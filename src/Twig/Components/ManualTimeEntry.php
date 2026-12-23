@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Domain\Archive\ArchiveException;
+use App\Domain\Time\TimeContext;
+use App\Entity\Project;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntrySource;
@@ -66,6 +68,7 @@ final class ManualTimeEntry extends AbstractController
         private readonly ProjectRepository $projectRepository,
         private readonly Security $security,
         private readonly TranslatorInterface $translator,
+        private readonly TimeContext $timeContext,
     ) {
     }
 
@@ -75,7 +78,27 @@ final class ManualTimeEntry extends AbstractController
     #[Override]
     protected function instantiateForm(): FormInterface
     {
-        return $this->createForm(ManualTimeEntryType::class, new TimeEntry());
+        return $this->createForm(ManualTimeEntryType::class, $this->defaultEntry());
+    }
+
+    /**
+     * The modal opens on the hour that just ended, kept within today: from an hour ago (or local
+     * midnight, if that is later) until now, to the minute.
+     */
+    private function defaultEntry(): TimeEntry
+    {
+        $now = $this->timeContext->now();
+        $endedAt = $now->setTime($now->hour, $now->minute);
+        $startedAt = $endedAt->subHour()
+            ->max($this->timeContext->dayOf($now)->start);
+
+        $entry = new TimeEntry();
+        if ($startedAt < $endedAt) {
+            // The form converts to the user's clock for display; its data stays in UTC.
+            $entry->reschedule($startedAt->utc(), $endedAt->utc());
+        }
+
+        return $entry;
     }
 
     /**
@@ -165,7 +188,7 @@ final class ManualTimeEntry extends AbstractController
                 // flash reads like the durations in the list behind it.
                 '%duration%' => Duration::fromHours($entry->getDuration()->totalHours ?? 0.0)
                     ->forHumans(short: true, parts: 3),
-                '%entry%' => (string) $entry,
+                '%entry%' => $this->entryLabel($entry),
             ]),
         );
 
@@ -185,6 +208,18 @@ final class ManualTimeEntry extends AbstractController
         }
 
         return $url;
+    }
+
+    /**
+     * The entry's description or project, else its start time on the user's own clock.
+     */
+    private function entryLabel(TimeEntry $entry): string
+    {
+        if (($entry->getDescription() ?? '') !== '' || $entry->getProject() instanceof Project) {
+            return (string) $entry;
+        }
+
+        return $entry->getStartedAt()?->setTimezone($this->timeContext->personal()->timezone)->format('Y-m-d H:i') ?? '';
     }
 
     private function currentUser(): User

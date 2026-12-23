@@ -37,7 +37,7 @@
                             </div>
 
                             <div class="col-auto text-secondary font-monospace text-tabular">
-                                {{ tracker.startedAt.format('H:i') }}
+                                {{ tracker.startedAt|user_time }}
                             </div>
 
                             <div class="col-auto fw-bold font-monospace text-tabular">

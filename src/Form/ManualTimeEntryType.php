@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Form;
 
+use App\Domain\Time\TimeContext;
 use App\Entity\Tag;
 use App\Repository\TagRepository;
 use Doctrine\ORM\QueryBuilder;
@@ -33,7 +34,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class ManualTimeEntryType extends AbstractTimeEntryType
 {
     public function __construct(
-        private readonly TranslatorInterface $translator
+        private readonly TranslatorInterface $translator,
+        private readonly TimeContext $timeContext,
     ) {
         parent::__construct($translator);
     }
@@ -41,6 +43,10 @@ final class ManualTimeEntryType extends AbstractTimeEntryType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         parent::buildForm($builder, $options);
+
+        // People type times on their own clock; they are stored in UTC.
+        $timezone = $this->timeContext->personal()
+            ->timezone->getName();
 
         $builder
             // Same fields as the tracker bar, reworded for work already done and
@@ -94,6 +100,8 @@ final class ManualTimeEntryType extends AbstractTimeEntryType
                 [
                     'widget' => 'single_text',
                     'input' => 'datetime_immutable',
+                    'model_timezone' => 'UTC',
+                    'view_timezone' => $timezone,
                     'label' => $this->translator->trans('Starts at'),
                     'constraints' => [
                         new NotNull(message: 'Enter when the work started.'),
@@ -106,6 +114,8 @@ final class ManualTimeEntryType extends AbstractTimeEntryType
                 [
                     'widget' => 'single_text',
                     'input' => 'datetime_immutable',
+                    'model_timezone' => 'UTC',
+                    'view_timezone' => $timezone,
                     'label' => $this->translator->trans('Ends at'),
                     'constraints' => [
                         new NotNull(message: 'Enter when the work ended.'),

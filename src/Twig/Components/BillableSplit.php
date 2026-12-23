@@ -15,8 +15,9 @@ namespace App\Twig\Components;
 
 use App\Domain\Report\ReportQuery;
 use App\Domain\Report\ReportScope;
+use App\Domain\Time\PeriodIntent;
+use App\Domain\Time\TimeContext;
 use App\Entity\User;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
@@ -34,6 +35,7 @@ final class BillableSplit extends AbstractController
 
     public function __construct(
         private readonly ReportQuery $reportQuery,
+        private readonly TimeContext $timeContext,
         private readonly ClockInterface $clock,
         private readonly Security $security,
     ) {
@@ -48,9 +50,10 @@ final class BillableSplit extends AbstractController
     public function split(): array
     {
         $user = $this->currentUser();
-        $now = CarbonImmutable::instance($this->clock->now());
-
-        $week = $this->reportQuery->livePeriodTotals(new ReportScope($user, $now->startOfWeek(), $now->endOfWeek()), $now);
+        $week = $this->reportQuery->livePeriodTotals(
+            ReportScope::forPeriod($user, $this->timeContext->period(PeriodIntent::ThisWeek)),
+            $this->clock->now(),
+        );
         $billable = $week->billable();
         $nonBillable = $week->nonBillable();
 

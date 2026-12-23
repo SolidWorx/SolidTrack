@@ -13,18 +13,29 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Domain\Time\PeriodIntent;
+use App\Domain\Time\TimeContext;
 use Symfony\Bridge\Twig\Attribute\Template;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route(path: '/dashboard', name: 'dashboard')]
-final class Dashboard
+final readonly class Dashboard
 {
+    public function __construct(
+        private TimeContext $timeContext,
+    ) {
+    }
+
     /**
      * @return array<string, mixed>
      */
     #[Template(template: 'dashboard/index.html.twig')]
     public function __invoke(): array
     {
-        return [];
+        return [
+            // The user's own clock, for the greeting; the dates on the page are formatted from it too.
+            'now' => $this->timeContext->now(),
+            'week' => $this->timeContext->period(PeriodIntent::ThisWeek),
+        ];
     }
 }
