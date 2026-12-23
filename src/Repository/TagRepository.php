@@ -17,6 +17,7 @@ use App\Entity\Tag;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use SolidWorx\Platform\PlatformBundle\Repository\EntityRepository;
+use SortDirection;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 
 /**
@@ -37,7 +38,7 @@ final class TagRepository extends EntityRepository
     public function listing(bool $includeArchived = false): array
     {
         $qb = $this->createQueryBuilder('g')
-            ->orderBy('g.name', 'ASC');
+            ->orderBy('g.name', SortDirection::Ascending);
 
         if (! $includeArchived) {
             $qb->where('g.archivedAt IS NULL');
@@ -55,7 +56,7 @@ final class TagRepository extends EntityRepository
     public function pickerQueryBuilder(iterable $keep = []): QueryBuilder
     {
         $qb = $this->createQueryBuilder('g')
-            ->orderBy('g.name', 'ASC');
+            ->orderBy('g.name', SortDirection::Ascending);
 
         $conditions = ['g.archivedAt IS NULL'];
         foreach ($keep as $index => $item) {

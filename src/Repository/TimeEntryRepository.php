@@ -26,6 +26,7 @@ use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use SolidWorx\Platform\PlatformBundle\Repository\EntityRepository;
+use SortDirection;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 use Symfony\Component\Uid\Ulid;
 
@@ -46,7 +47,7 @@ final class TimeEntryRepository extends EntityRepository
             ->andWhere('t.user = :user')
             ->setParameter('status', TimeEntryStatus::RUNNING)
             ->setParameter('user', $user->getId(), UlidType::NAME)
-            ->orderBy('t.startedAt', 'DESC')
+            ->orderBy('t.startedAt', SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             // Doctrine's implicit default; naming it keeps the hydrated result typed.
@@ -152,7 +153,7 @@ final class TimeEntryRepository extends EntityRepository
             ->andWhere('t.user = :user')
             ->setParameter('status', TimeEntryStatus::COMPLETED)
             ->setParameter('user', $user->getId(), UlidType::NAME)
-            ->orderBy('t.endedAt', 'DESC')
+            ->orderBy('t.endedAt', SortDirection::Descending)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
