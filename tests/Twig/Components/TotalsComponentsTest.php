@@ -25,6 +25,7 @@ use App\Twig\Components\ReportSummary;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
@@ -86,8 +87,8 @@ final class TotalsComponentsTest extends WorkspaceTestCase
     public function testReportAmountsAreShownPerCurrencyAndNeverAddedTogether(): void
     {
         $member = $this->createMember($this->workspace);
-        $dollars = $this->rateProject('Site', 'USD', 100.0);
-        $euros = $this->rateProject('Portal', 'EUR', 80.0);
+        $dollars = $this->rateProject('Site', 'USD', '100');
+        $euros = $this->rateProject('Portal', 'EUR', '80');
         $this->billableHour($member, $dollars);
         $this->billableHour($member, $euros);
 
@@ -104,7 +105,7 @@ final class TotalsComponentsTest extends WorkspaceTestCase
         }
     }
 
-    private function rateProject(string $name, string $currency, float $rate): Project
+    private function rateProject(string $name, string $currency, string $rate): Project
     {
         $project = $this->inWorkspace($this->workspace, function () use ($name, $currency, $rate): Project {
             $client = new Client();
@@ -116,7 +117,7 @@ final class TotalsComponentsTest extends WorkspaceTestCase
             $project = new Project();
             $project->setName($name);
             $project->setClient($client);
-            $project->setHourlyRate($rate);
+            $project->setRate(Money::of($rate, $project->getCurrency()));
             $this->entityManager()
                 ->persist($project);
             $this->entityManager()

@@ -101,7 +101,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
             ->set('rate', '80')
             ->call('save');
 
-        self::assertSame(80.0, $this->reloadProject($project)->getHourlyRate());
+        self::assertSame(8000, $this->reloadProject($project)->getRateMinor());
     }
 
     public function testInlineRateEditRefusesAProjectFromAnotherWorkspace(): void
@@ -129,7 +129,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
         }
 
         self::assertTrue($refused, 'The rate of a project from another workspace must not be editable.');
-        self::assertNull($this->reloadProject($project)->getHourlyRate());
+        self::assertNull($this->reloadProject($project)->getRateMinor());
     }
 
     public function testProjectTimeEntriesListsOnlyTheMembersOwnEntries(): void

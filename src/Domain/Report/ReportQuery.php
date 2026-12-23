@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Report;
 
+use App\Domain\Rate\AmountCalculator;
+use App\Domain\Rate\RateBucket;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
@@ -26,6 +28,7 @@ use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use LogicException;
+use SortDirection;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 use Symfony\Component\Uid\Ulid;
 use function array_map;
@@ -34,18 +37,17 @@ use function array_values;
 use function explode;
 use function implode;
 use function in_array;
-use function is_float;
 use function is_int;
-use function is_numeric;
 use function is_string;
 use function max;
+use function preg_match;
 use function sprintf;
 
 /**
  * Every total in the app is computed here, in SQL, from the persisted duration of completed entries.
  *
  * Nothing loads entries to add them up in PHP. A totals query groups by the requested dimensions and
- * always by billable flag, hourly rate and currency, so an amount is worked out per rate and currency
+ * always by billable flag, rate and currency, so an amount is worked out per rate and currency
  * and never mixes currencies. Running entries have no duration, so SQL never counts them; callers that
  * show the current period add the running entry's elapsed time afterwards, in PHP.
  * @see \App\Tests\Domain\Report\ReportQueryTest
@@ -66,9 +68,9 @@ final readonly class ReportQuery
         $dimensions = array_values(array_unique($dimensions, SORT_REGULAR));
         $qb = $this->scopedQuery($scope, $dimensions)
             ->select('SUM(t.durationSeconds) AS seconds', 'COUNT(t.id) AS entries', 'MAX(t.endedAt) AS last_ended_at')
-            ->addSelect('t.billable AS billable', 'p.hourlyRate AS rate', 'c.currency AS currency')
+            ->addSelect('t.billable AS billable', 'p.rateMinor AS rate_minor', 'c.currency AS currency')
             ->groupBy('t.billable')
-            ->addGroupBy('p.hourlyRate')
+            ->addGroupBy('p.rateMinor')
             ->addGroupBy('c.currency');
 
         $clientSelected = false;
@@ -125,7 +127,7 @@ final readonly class ReportQuery
 
         $project = $running->getProject();
 
-        return $totals->plus($elapsed, $running->isBillable(), $project?->getHourlyRate(), $project?->getClient()?->getCurrency());
+        return $totals->plus($elapsed, $running->isBillable(), $project?->getRate());
     }
 
     /**
@@ -177,8 +179,8 @@ final readonly class ReportQuery
             ->select('t.id AS id', 't.startedAt AS started_at', 't.endedAt AS ended_at', 't.durationSeconds AS duration_seconds')
             ->addSelect('t.description AS description', 't.billable AS billable')
             ->addSelect('p.name AS project_name', 'p.color AS project_color', 'c.name AS client_name')
-            ->orderBy('t.startedAt', 'DESC')
-            ->addOrderBy('t.id', 'DESC');
+            ->orderBy('t.startedAt', SortDirection::Descending)
+            ->addOrderBy('t.id', SortDirection::Descending);
 
         if ($page !== null) {
             $qb->setFirstResult((max(1, $page) - 1) * $perPage)
@@ -232,7 +234,7 @@ final readonly class ReportQuery
         $scope = new ReportScope($user, $from, $to, $project->getId());
         $summaries = $this->summaries($this->totals($scope), static fn (): string => 'project');
 
-        return $summaries['project'] ?? UsageSummary::empty($project->getClient()?->getCurrency());
+        return $summaries['project'] ?? UsageSummary::empty();
     }
 
     /**
@@ -243,7 +245,7 @@ final readonly class ReportQuery
      */
     private function summaries(array $rows, callable $keyOf): array
     {
-        /** @var array<string, array{total: int, billable: int, amount: float, currency: ?string, last: ?CarbonImmutable}> $acc */
+        /** @var array<string, array{total: int, billable: int, buckets: list<RateBucket>, last: ?CarbonImmutable}> $acc */
         $acc = [];
 
         foreach ($rows as $row) {
@@ -252,13 +254,14 @@ final readonly class ReportQuery
                 continue;
             }
 
-            $acc[$key] ??= ['total' => 0, 'billable' => 0, 'amount' => 0.0, 'currency' => $row->currency, 'last' => null];
+            $acc[$key] ??= ['total' => 0, 'billable' => 0, 'buckets' => [], 'last' => null];
             $acc[$key]['total'] += $row->seconds;
 
             if ($row->billable) {
                 $acc[$key]['billable'] += $row->seconds;
-                if ($row->rate !== null) {
-                    $acc[$key]['amount'] += $row->seconds / 3600 * $row->rate;
+                $bucket = $row->bucket();
+                if ($bucket instanceof RateBucket) {
+                    $acc[$key]['buckets'][] = $bucket;
                 }
             }
 
@@ -267,12 +270,13 @@ final readonly class ReportQuery
             }
         }
 
+        $calculator = new AmountCalculator();
+
         return array_map(
             static fn (array $row): UsageSummary => new UsageSummary(
                 Duration::fromSeconds($row['total']),
                 Duration::fromSeconds($row['billable']),
-                $row['amount'],
-                $row['currency'],
+                $calculator->amounts($row['buckets']),
                 $row['last'],
             ),
             $acc,
@@ -381,7 +385,7 @@ final readonly class ReportQuery
             ->from(Tag::class, 'tag')
             ->from(TimeEntry::class, 'te')
             ->where('tag MEMBER OF te.tags')
-            ->orderBy('tag.name', 'ASC');
+            ->orderBy('tag.name', SortDirection::Ascending);
         $qb->andWhere(sprintf('te.id IN (%s)', $this->bindUlids($qb, 'entry', $entryIds)));
 
         $tags = [];
@@ -402,10 +406,10 @@ final readonly class ReportQuery
     {
         return new TotalsRow(
             billable: (bool) ($row['billable'] ?? false),
-            rate: self::number($row['rate'] ?? null),
+            rateMinor: self::number($row['rate_minor'] ?? null),
             currency: self::text($row['currency'] ?? null),
-            seconds: (int) self::number($row['seconds'] ?? null),
-            entries: (int) self::number($row['entries'] ?? null),
+            seconds: self::number($row['seconds'] ?? null) ?? 0,
+            entries: self::number($row['entries'] ?? null) ?? 0,
             lastEndedAt: self::time($row['last_ended_at'] ?? null),
             projectId: self::ulid($row['project_id'] ?? null),
             projectName: self::text($row['project_name'] ?? null),
@@ -431,7 +435,7 @@ final readonly class ReportQuery
             self::ulid($row['id'] ?? null) ?? throw new LogicException('A time entry row has no id.'),
             self::time($row['started_at'] ?? null),
             self::time($row['ended_at'] ?? null),
-            $seconds === null ? null : Duration::fromSeconds((int) $seconds),
+            $seconds === null ? null : Duration::fromSeconds($seconds),
             self::text($row['description'] ?? null),
             (bool) ($row['billable'] ?? false),
             self::text($row['project_name'] ?? null),
@@ -445,9 +449,9 @@ final readonly class ReportQuery
         return is_string($value) ? $value : null;
     }
 
-    private static function number(mixed $value): int|float|null
+    private static function number(mixed $value): ?int
     {
-        return is_int($value) || is_float($value) ? $value : (is_numeric($value) ? $value + 0 : null);
+        return is_int($value) ? $value : (is_string($value) && preg_match('/^-?\d+$/', $value) === 1 ? (int) $value : null);
     }
 
     private static function ulid(mixed $value): ?Ulid

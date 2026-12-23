@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Repository;
 
+use App\Domain\Rate\AmountCalculator;
+use App\Domain\Rate\RateBucket;
 use App\Domain\Report\ReportQuery;
 use App\Domain\Seed\DemoWorkspaceSeeder;
 use App\Entity\Client;
@@ -27,6 +29,7 @@ use Closure;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantManager;
 use function round;
 
@@ -61,11 +64,11 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
         $eur = $this->persistClient('Umbrella', 'EUR');
         $none = $this->persistClient('No currency', null);
 
-        $site = $this->persistProject('Site', $usd, 100.0);
-        $app = $this->persistProject('App', $usd, 55.5);
-        $portal = $this->persistProject('Portal', $eur, 80.0);
+        $site = $this->persistProject('Site', $usd, '100');
+        $app = $this->persistProject('App', $usd, '55.5');
+        $portal = $this->persistProject('Portal', $eur, '80');
         $retainer = $this->persistProject('Retainer', $eur, null);
-        $legacy = $this->persistProject('Legacy', $none, 12.25);
+        $legacy = $this->persistProject('Legacy', $none, '12.25');
 
         // Odd second counts on purpose: 59m17s, 1h0m1s, 3h59m59s and so on.
         $this->persistEntry($user, $site, '2026-05-04 09:00:00', '2026-05-04 09:59:17', true);
@@ -154,7 +157,7 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
         if ($expected === []) {
             self::assertFalse($summary->hasActivity());
             self::assertSame(0, (int) round($summary->totalDuration->totalSeconds));
-            self::assertSame(0.0, $summary->amount);
+            self::assertSame([], $summary->amounts);
 
             return;
         }
@@ -163,7 +166,7 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
     }
 
     /**
-     * @param array<string, array{total: int, billable: int, amount: float, currency: ?string, last: ?string}> $expected
+     * @param array<string, array{total: int, billable: int, amounts: list<Money>, last: ?string}> $expected
      * @param array<string, \App\Stats\UsageSummary>                                                           $actual
      */
     private function assertSummaries(array $expected, array $actual): void
@@ -175,8 +178,7 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
 
             self::assertSame($row['total'], (int) round($summary->totalDuration->totalSeconds), 'total seconds of ' . $key);
             self::assertSame($row['billable'], (int) round($summary->billableDuration->totalSeconds), 'billable seconds of ' . $key);
-            self::assertEqualsWithDelta($row['amount'], $summary->amount, 0.000001, 'amount of ' . $key);
-            self::assertSame($row['currency'], $summary->currency, 'currency of ' . $key);
+            self::assertEquals($row['amounts'], $summary->amounts, 'amounts of ' . $key);
             self::assertSame($row['last'], $summary->lastActivity?->format('Y-m-d H:i:s'), 'last activity of ' . $key);
         }
     }
@@ -186,11 +188,12 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
      *
      * @param Closure(TimeEntry): ?array{0: string, 1: ?string} $groupOf the group key and its currency
      *
-     * @return array<string, array{total: int, billable: int, amount: float, currency: ?string, last: ?string}>
+     * @return array<string, array{total: int, billable: int, amounts: list<Money>, last: ?string}>
      */
     private function fold(User $user, ?DateTimeInterface $from, ?DateTimeInterface $to, Closure $groupOf): array
     {
         $rows = [];
+        $buckets = [];
 
         foreach ($this->em->getRepository(TimeEntry::class)->findAll() as $entry) {
             $start = $entry->getStartedAt();
@@ -212,16 +215,16 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
                 continue;
             }
 
-            [$key, $currency] = $group;
+            [$key] = $group;
             $seconds = $end->getTimestamp() - $start->getTimestamp();
-            $rows[$key] ??= ['total' => 0, 'billable' => 0, 'amount' => 0.0, 'currency' => $currency, 'last' => null];
+            $rows[$key] ??= ['total' => 0, 'billable' => 0, 'last' => null];
             $rows[$key]['total'] += $seconds;
 
             if ($entry->isBillable()) {
                 $rows[$key]['billable'] += $seconds;
-                $rate = $entry->getProject()?->getHourlyRate();
-                if ($rate !== null) {
-                    $rows[$key]['amount'] += $seconds / 3600 * $rate;
+                $rate = $entry->getProject()?->getRate();
+                if ($rate instanceof Money) {
+                    $buckets[$key][] = new RateBucket($seconds, $rate);
                 }
             }
 
@@ -231,7 +234,17 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
             }
         }
 
-        return $rows;
+        $folded = [];
+        foreach ($rows as $key => $row) {
+            $folded[$key] = [
+                'total' => $row['total'],
+                'billable' => $row['billable'],
+                'amounts' => new AmountCalculator()->amounts($buckets[$key] ?? []),
+                'last' => $row['last'],
+            ];
+        }
+
+        return $folded;
     }
 
     private function createUser(string $email): User
@@ -257,12 +270,12 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
         return $client;
     }
 
-    private function persistProject(string $name, Client $client, ?float $rate): Project
+    private function persistProject(string $name, Client $client, ?string $rate): Project
     {
         $project = new Project();
         $project->setName($name);
         $project->setClient($client);
-        $project->setHourlyRate($rate);
+        $project->setRate($rate === null ? null : Money::of($rate, $project->getCurrency()));
         $this->em->persist($project);
 
         return $project;

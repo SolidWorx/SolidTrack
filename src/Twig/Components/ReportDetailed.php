@@ -27,6 +27,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Uid\Ulid;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
@@ -134,7 +135,7 @@ final class ReportDetailed extends AbstractController
     }
 
     /**
-     * @return array{total: CarbonInterval, billable: CarbonInterval, amounts: array<string, float>, count: int, pages: int}
+     * @return array{total: CarbonInterval, billable: CarbonInterval, amounts: list<Money>, count: int, pages: int}
      */
     #[ExposeInTemplate(name: 'totals')]
     public function totals(): array
@@ -144,7 +145,7 @@ final class ReportDetailed extends AbstractController
         return [
             'total' => $totals->total(),
             'billable' => $totals->billable(),
-            'amounts' => $totals->amounts,
+            'amounts' => $totals->amounts(),
             'count' => $totals->entries,
             'pages' => max(1, (int) ceil($totals->entries / self::PER_PAGE)),
         ];

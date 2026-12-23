@@ -20,6 +20,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveListener;
@@ -43,7 +44,7 @@ final class DashboardStats extends AbstractController
      *     week_total: CarbonInterval,
      *     week_billable: CarbonInterval,
      *     week_non_billable: CarbonInterval,
-     *     week_earnings: array<string, float>,
+     *     week_earnings: list<Money>,
      * }
      */
     #[ExposeInTemplate]
@@ -63,7 +64,7 @@ final class DashboardStats extends AbstractController
             'week_total' => $week->total(),
             'week_billable' => $week->billable(),
             'week_non_billable' => $week->nonBillable(),
-            'week_earnings' => $week->amounts,
+            'week_earnings' => $week->amounts(),
         ];
     }
 

@@ -15,6 +15,7 @@ namespace App\Twig\Components;
 
 use App\Domain\Archive\ArchiveService;
 use App\Domain\Archive\ItemUsage;
+use App\Domain\Rate\AmountCalculator;
 use App\Domain\Report\ReportQuery;
 use App\Entity\Project;
 use App\Entity\User;
@@ -26,6 +27,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveProp;
@@ -79,7 +81,7 @@ final class ProjectList extends AbstractController
                 'project' => $project,
                 'summary' => ($key !== null && isset($summaries[$key]))
                     ? $summaries[$key]
-                    : UsageSummary::empty($project->getClient()?->getCurrency()),
+                    : UsageSummary::empty(),
             ];
         }
 
@@ -87,23 +89,21 @@ final class ProjectList extends AbstractController
     }
 
     /**
-     * @return array{tracked: CarbonInterval, earnings: array<string, float>}
+     * @return array{tracked: CarbonInterval, earnings: list<Money>}
      */
     #[ExposeInTemplate(name: 'totals')]
     public function totals(): array
     {
         $hours = 0.0;
-        $earnings = [];
+        $amounts = [];
 
         foreach ($this->rows() as $row) {
             $summary = $row['summary'];
             $hours += $summary->totalDuration->totalHours;
-            if ($summary->amount > 0 && $summary->currency !== null) {
-                $earnings[$summary->currency] = ($earnings[$summary->currency] ?? 0.0) + $summary->amount;
-            }
+            array_push($amounts, ...$summary->amounts);
         }
 
-        return ['tracked' => Duration::fromHours($hours), 'earnings' => $earnings];
+        return ['tracked' => Duration::fromHours($hours), 'earnings' => new AmountCalculator()->total($amounts)];
     }
 
     /**

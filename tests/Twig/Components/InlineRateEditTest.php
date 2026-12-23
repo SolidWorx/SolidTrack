@@ -21,6 +21,7 @@ use App\Twig\Components\InlineRateEdit;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 #[CoversClass(InlineRateEdit::class)]
@@ -46,19 +47,19 @@ final class InlineRateEditTest extends WorkspaceTestCase
         $this->loginAs($browser, $this->user);
     }
 
-    private function makeProject(?float $rate = null, string $currency = 'USD'): Project
+    private function makeProject(?string $rate = null, string $currency = 'USD'): Project
     {
         $project = new Project();
         $this->inWorkspace($this->workspace, function () use ($rate, $currency, $project): void {
             $client = new Client();
-            $client->setName('Acme')
+            $client->setName('Acme ' . $currency . ' ' . $rate)
                 ->setCurrency($currency);
             $this->em->persist($client);
 
             $project->setName('Test Project');
             $project->setClient($client);
             if ($rate !== null) {
-                $project->setHourlyRate($rate);
+                $project->setRate(Money::of($rate, $project->getCurrency()));
             }
             $this->em->persist($project);
             $this->em->flush();
@@ -69,7 +70,7 @@ final class InlineRateEditTest extends WorkspaceTestCase
 
     public function testRendersFormattedRateInReadMode(): void
     {
-        $project = $this->makeProject(75.0, 'USD');
+        $project = $this->makeProject('75', 'USD');
 
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
@@ -98,7 +99,7 @@ final class InlineRateEditTest extends WorkspaceTestCase
 
     public function testStartEditSwitchesToEditMode(): void
     {
-        $project = $this->makeProject(50.0);
+        $project = $this->makeProject('50');
 
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
@@ -108,12 +109,12 @@ final class InlineRateEditTest extends WorkspaceTestCase
             ->toString();
 
         self::assertStringContainsString('<input', $html);
-        self::assertStringContainsString('value="50"', $html);
+        self::assertStringContainsString('value="50.00"', $html);
     }
 
     public function testSaveValidRatePersistsAndReturnsToReadMode(): void
     {
-        $project = $this->makeProject(50.0);
+        $project = $this->makeProject('50');
 
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
@@ -131,12 +132,12 @@ final class InlineRateEditTest extends WorkspaceTestCase
         $this->em->clear();
         $refreshed = $this->em->find(Project::class, $project->getId());
         self::assertNotNull($refreshed);
-        self::assertSame(120.0, $refreshed->getHourlyRate());
+        self::assertSame(12000, $refreshed->getRateMinor());
     }
 
     public function testSaveZeroRateIsValidAndPersists(): void
     {
-        $project = $this->makeProject(50.0);
+        $project = $this->makeProject('50');
 
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
@@ -153,12 +154,12 @@ final class InlineRateEditTest extends WorkspaceTestCase
 
         $this->em->clear();
         $refreshed = $this->em->find(Project::class, $project->getId());
-        self::assertSame(0.0, $refreshed?->getHourlyRate());
+        self::assertSame(0, $refreshed?->getRateMinor());
     }
 
     public function testSaveEmptyRateClearsToNull(): void
     {
-        $project = $this->makeProject(50.0);
+        $project = $this->makeProject('50');
 
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
@@ -176,12 +177,12 @@ final class InlineRateEditTest extends WorkspaceTestCase
         $this->em->clear();
         $refreshed = $this->em->find(Project::class, $project->getId());
         self::assertNotNull($refreshed);
-        self::assertNull($refreshed->getHourlyRate());
+        self::assertNull($refreshed->getRateMinor());
     }
 
     public function testSaveInvalidRateShowsErrorAndDoesNotPersist(): void
     {
-        $project = $this->makeProject(50.0);
+        $project = $this->makeProject('50');
 
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
@@ -199,12 +200,12 @@ final class InlineRateEditTest extends WorkspaceTestCase
         $this->em->clear();
         $refreshed = $this->em->find(Project::class, $project->getId());
         self::assertNotNull($refreshed);
-        self::assertSame(50.0, $refreshed->getHourlyRate());
+        self::assertSame(5000, $refreshed->getRateMinor());
     }
 
     public function testCancelRevertsRateAndReturnsToReadMode(): void
     {
-        $project = $this->makeProject(50.0);
+        $project = $this->makeProject('50');
 
         $component = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
             ->actingAs($this->user);
@@ -222,6 +223,53 @@ final class InlineRateEditTest extends WorkspaceTestCase
         $this->em->clear();
         $refreshed = $this->em->find(Project::class, $project->getId());
         self::assertNotNull($refreshed);
-        self::assertSame(50.0, $refreshed->getHourlyRate());
+        self::assertSame(5000, $refreshed->getRateMinor());
+    }
+
+    public function testSaveRateWithMoreDecimalsThanTheCurrencyHasIsRejected(): void
+    {
+        $project = $this->makeProject('50');
+
+        $html = $this->createLiveComponent('InlineRateEdit', ['project' => $project])
+            ->actingAs($this->user)
+            ->call('startEdit')
+            ->set('rate', '85.555')
+            ->call('save')
+            ->render()
+            ->toString();
+
+        self::assertStringContainsString('<input', $html);
+        self::assertStringContainsString('invalid-feedback', $html);
+
+        $this->em->clear();
+        self::assertSame(5000, $this->em->find(Project::class, $project->getId())?->getRateMinor());
+    }
+
+    public function testRateInYenIsStoredAsWholeYen(): void
+    {
+        $yen = $this->makeProject('1000', 'JPY');
+
+        $this->createLiveComponent('InlineRateEdit', ['project' => $yen])
+            ->actingAs($this->user)
+            ->call('startEdit')
+            ->set('rate', '1250')
+            ->call('save');
+
+        $this->em->clear();
+        self::assertSame(1250, $this->em->find(Project::class, $yen->getId())?->getRateMinor());
+    }
+
+    public function testRateInDinarIsStoredInThousandths(): void
+    {
+        $dinar = $this->makeProject('1.5', 'KWD');
+
+        $this->createLiveComponent('InlineRateEdit', ['project' => $dinar])
+            ->actingAs($this->user)
+            ->call('startEdit')
+            ->set('rate', '2.125')
+            ->call('save');
+
+        $this->em->clear();
+        self::assertSame(2125, $this->em->find(Project::class, $dinar->getId())?->getRateMinor());
     }
 }

@@ -32,6 +32,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Uid\Ulid;
 use Symfony\UX\Chartjs\Model\Chart;
@@ -116,7 +117,7 @@ final class ReportSummary extends AbstractController
     }
 
     /**
-     * @return array{total: CarbonInterval, billable: CarbonInterval, nonBillable: CarbonInterval, amounts: array<string, float>, entries: int}
+     * @return array{total: CarbonInterval, billable: CarbonInterval, nonBillable: CarbonInterval, amounts: list<Money>, entries: int}
      */
     #[ExposeInTemplate(name: 'totals')]
     public function totals(): array
@@ -127,7 +128,7 @@ final class ReportSummary extends AbstractController
             'total' => $totals->total(),
             'billable' => $totals->billable(),
             'nonBillable' => $totals->nonBillable(),
-            'amounts' => $totals->amounts,
+            'amounts' => $totals->amounts(),
             'entries' => $totals->entries,
         ];
     }
@@ -193,7 +194,7 @@ final class ReportSummary extends AbstractController
      * Amounts are per currency. A tag group counts an entry once for each tag it carries, so grouped
      * by tag the groups can add up to more than the report total.
      *
-     * @return list<array{label: string, color: ?string, sub: ?string, totalHours: float, billableHours: float, amounts: array<string, float>, tags: list<Tag>, children: list<array{label: string, totalHours: float, billableHours: float, amounts: array<string, float>, tags: list<Tag>}>}>
+     * @return list<array{label: string, color: ?string, sub: ?string, totalHours: float, billableHours: float, amounts: list<Money>, tags: list<Tag>, children: list<array{label: string, totalHours: float, billableHours: float, amounts: list<Money>, tags: list<Tag>}>}>
      */
     #[ExposeInTemplate(name: 'groups')]
     public function groups(): array
@@ -243,13 +244,13 @@ final class ReportSummary extends AbstractController
                 'sub' => $group->sub,
                 'totalHours' => $group->seconds / 3600,
                 'billableHours' => $group->billableSeconds / 3600,
-                'amounts' => $group->amounts,
+                'amounts' => $group->amounts(),
                 'tags' => array_values($group->tags),
                 'children' => array_map(static fn (GroupTotals $child): array => [
                     'label' => $child->label,
                     'totalHours' => $child->seconds / 3600,
                     'billableHours' => $child->billableSeconds / 3600,
-                    'amounts' => $child->amounts,
+                    'amounts' => $child->amounts(),
                     'tags' => array_values($child->tags),
                 ], $children),
             ];

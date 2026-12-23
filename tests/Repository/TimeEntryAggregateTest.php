@@ -25,6 +25,7 @@ use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 
 #[CoversClass(TimeEntryRepository::class)]
 #[CoversClass(ReportQuery::class)]
@@ -49,7 +50,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
     {
         $user = $this->createUser('owner@example.test');
         $client = $this->persistClient('Acme', 'USD');
-        $project = $this->createProject('Website', $client, 100.0);
+        $project = $this->createProject('Website', $client, '100');
 
         // 2h billable -> $200, 1h non-billable -> $0.
         $this->createEntry($user, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true);
@@ -62,8 +63,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         self::assertArrayHasKey($key, $summaries);
         self::assertEqualsWithDelta(3.0, $summaries[$key]->totalDuration->totalHours, 0.001);
         self::assertEqualsWithDelta(2.0, $summaries[$key]->billableDuration->totalHours, 0.001);
-        self::assertEqualsWithDelta(200.0, $summaries[$key]->amount, 0.001);
-        self::assertSame('USD', $summaries[$key]->currency);
+        self::assertSame(['200.00 USD'], array_map(strval(...), $summaries[$key]->amounts));
     }
 
     public function testProjectWithoutRateEarnsNothing(): void
@@ -78,7 +78,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $summaries = $this->reportQuery->usageByProject($user, null, null);
         $key = $this->projectKey($project);
 
-        self::assertEqualsWithDelta(0.0, $summaries[$key]->amount, 0.001);
+        self::assertSame([], $summaries[$key]->amounts);
         self::assertEqualsWithDelta(2.0, $summaries[$key]->totalDuration->totalHours, 0.001);
     }
 
@@ -86,7 +86,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
     {
         $user = $this->createUser('owner@example.test');
         $client = $this->persistClient('Acme', 'USD');
-        $project = $this->createProject('Website', $client, 100.0);
+        $project = $this->createProject('Website', $client, '100');
 
         $this->createEntry($user, $project, '2026-04-30 09:00:00', '2026-04-30 11:00:00', true); // April
         $this->createEntry($user, $project, '2026-05-10 09:00:00', '2026-05-10 12:00:00', true); // May
@@ -110,7 +110,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $owner = $this->createUser('owner@example.test');
         $other = $this->createUser('other@example.test');
         $client = $this->persistClient('Acme', 'USD');
-        $project = $this->createProject('Website', $client, 100.0);
+        $project = $this->createProject('Website', $client, '100');
 
         $this->createEntry($owner, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true);
         $this->createEntry($other, $project, '2026-05-10 09:00:00', '2026-05-10 15:00:00', true);
@@ -126,8 +126,8 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
     {
         $user = $this->createUser('owner@example.test');
         $client = $this->persistClient('Acme', 'EUR');
-        $projectA = $this->createProject('Site', $client, 100.0);
-        $projectB = $this->createProject('App', $client, 50.0);
+        $projectA = $this->createProject('Site', $client, '100');
+        $projectB = $this->createProject('App', $client, '50');
 
         $this->createEntry($user, $projectA, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true); // 2h * 100 = 200
         $this->createEntry($user, $projectB, '2026-05-11 09:00:00', '2026-05-11 13:00:00', true); // 4h * 50 = 200
@@ -137,8 +137,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $key = $this->clientKey($client);
 
         self::assertEqualsWithDelta(6.0, $summaries[$key]->totalDuration->totalHours, 0.001);
-        self::assertEqualsWithDelta(400.0, $summaries[$key]->amount, 0.001);
-        self::assertSame('EUR', $summaries[$key]->currency);
+        self::assertSame(['400.00 EUR'], array_map(strval(...), $summaries[$key]->amounts));
     }
 
     public function testAggregateForProjectScopesToProjectUserAndComputesEarnings(): void
@@ -146,8 +145,8 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $owner = $this->createUser('owner@example.test');
         $other = $this->createUser('other@example.test');
         $client = $this->persistClient('Acme', 'USD');
-        $project = $this->createProject('Website', $client, 100.0);
-        $otherProject = $this->createProject('Mobile', $client, 100.0);
+        $project = $this->createProject('Website', $client, '100');
+        $otherProject = $this->createProject('Mobile', $client, '100');
 
         // 2h billable -> $200, 1h non-billable -> $0.
         $this->createEntry($owner, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true);
@@ -161,8 +160,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
 
         self::assertEqualsWithDelta(3.0, $summary->totalDuration->totalHours, 0.001);
         self::assertEqualsWithDelta(2.0, $summary->billableDuration->totalHours, 0.001);
-        self::assertEqualsWithDelta(200.0, $summary->amount, 0.001);
-        self::assertSame('USD', $summary->currency);
+        self::assertSame(['200.00 USD'], array_map(strval(...), $summary->amounts));
         self::assertNotNull($summary->lastActivity);
         self::assertSame('2026-05-12', $summary->lastActivity->format('Y-m-d'));
     }
@@ -171,14 +169,14 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
     {
         $user = $this->createUser('owner@example.test');
         $client = $this->persistClient('Acme', 'EUR');
-        $project = $this->createProject('Idle', $client, 100.0);
+        $project = $this->createProject('Idle', $client, '100');
         $this->em->flush();
 
         $summary = $this->reportQuery->usageForProject($user, $project);
 
         self::assertFalse($summary->hasActivity());
         self::assertEqualsWithDelta(0.0, $summary->totalDuration->totalHours, 0.001);
-        self::assertSame('EUR', $summary->currency);
+        self::assertSame([], $summary->amounts);
     }
 
     public function testCountAndEarliestDateAreScopedToProjectAndUser(): void
@@ -186,8 +184,8 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $owner = $this->createUser('owner@example.test');
         $other = $this->createUser('other@example.test');
         $client = $this->persistClient('Acme', 'USD');
-        $project = $this->createProject('Website', $client, 100.0);
-        $otherProject = $this->createProject('Mobile', $client, 100.0);
+        $project = $this->createProject('Website', $client, '100');
+        $otherProject = $this->createProject('Mobile', $client, '100');
 
         $this->createEntry($owner, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true);
         $this->createEntry($owner, $project, '2026-03-01 09:00:00', '2026-03-01 10:00:00', true);
@@ -206,7 +204,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
     {
         $user = $this->createUser('owner@example.test');
         $client = $this->persistClient('Acme', 'USD');
-        $project = $this->createProject('Idle', $client, 100.0);
+        $project = $this->createProject('Idle', $client, '100');
         $this->em->flush();
 
         self::assertNull($this->repository->earliestEntryDateForProjectAndUser($user, $project));
@@ -252,12 +250,12 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         return $client;
     }
 
-    private function createProject(string $name, Client $client, ?float $rate): Project
+    private function createProject(string $name, Client $client, ?string $rate): Project
     {
         $project = new Project();
         $project->setName($name);
         $project->setClient($client);
-        $project->setHourlyRate($rate);
+        $project->setRate($rate === null ? null : Money::of($rate, $project->getCurrency()));
         $this->em->persist($project);
 
         return $project;

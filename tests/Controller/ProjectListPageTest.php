@@ -21,6 +21,7 @@ use App\Enum\TimeEntryStatus;
 use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 
 #[CoversClass(\App\Twig\Components\ProjectList::class)]
 final class ProjectListPageTest extends WorkspaceTestCase
@@ -42,7 +43,7 @@ final class ProjectListPageTest extends WorkspaceTestCase
             $project = new Project();
             $project->setName('Marketing Website');
             $project->setClient($clientEntity);
-            $project->setHourlyRate(100.0);
+            $project->setRate(Money::of('100', $project->getCurrency()));
             $em->persist($project);
 
             $entry = new TimeEntry();

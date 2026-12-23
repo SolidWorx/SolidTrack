@@ -13,8 +13,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Report;
 
+use App\Domain\Rate\AmountCalculator;
+use App\Domain\Rate\RateBucket;
 use App\Time\Duration;
 use Carbon\CarbonInterval;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 
 /**
  * Whole-period totals: time split by billable, and amounts per currency.
@@ -25,13 +28,13 @@ use Carbon\CarbonInterval;
 final readonly class PeriodTotals
 {
     /**
-     * @param array<string, float> $amounts
+     * @param list<RateBucket> $buckets
      */
     public function __construct(
         public int $totalSeconds = 0,
         public int $billableSeconds = 0,
         public int $entries = 0,
-        public array $amounts = [],
+        private array $buckets = [],
     ) {
     }
 
@@ -43,25 +46,47 @@ final readonly class PeriodTotals
         $totals = new self();
 
         foreach ($rows as $row) {
-            $totals = $totals->plus($row->seconds, $row->billable, $row->rate, $row->currency, $row->entries);
+            $totals = $totals->plusRow($row);
         }
 
         return $totals;
     }
 
-    public function plus(int $seconds, bool $billable, ?float $rate, ?string $currency, int $entries = 1): self
+    public function plusRow(TotalsRow $row): self
     {
-        $amounts = $this->amounts;
-        if ($billable && $rate !== null && $currency !== null) {
-            $amounts[$currency] = ($amounts[$currency] ?? 0.0) + $seconds / 3600 * $rate;
-        }
+        $bucket = $row->bucket();
 
+        return new self(
+            $this->totalSeconds + $row->seconds,
+            $this->billableSeconds + ($row->billable ? $row->seconds : 0),
+            $this->entries + $row->entries,
+            $bucket instanceof RateBucket ? [...$this->buckets, $bucket] : $this->buckets,
+        );
+    }
+
+    /**
+     * Adds time that is not a query row yet, such as a running entry.
+     *
+     * @param Money|null $rate the hourly rate, null when the time has none
+     */
+    public function plus(int $seconds, bool $billable, ?Money $rate, int $entries = 1): self
+    {
         return new self(
             $this->totalSeconds + $seconds,
             $this->billableSeconds + ($billable ? $seconds : 0),
             $this->entries + $entries,
-            $amounts,
+            $billable && $rate instanceof Money ? [...$this->buckets, new RateBucket($seconds, $rate)] : $this->buckets,
         );
+    }
+
+    /**
+     * What the billable time is worth: one amount per currency, worked out per rate bucket.
+     *
+     * @return list<Money>
+     */
+    public function amounts(): array
+    {
+        return new AmountCalculator()->amounts($this->buckets);
     }
 
     public function nonBillableSeconds(): int

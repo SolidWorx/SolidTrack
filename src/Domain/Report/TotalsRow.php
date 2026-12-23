@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Report;
 
+use App\Domain\Rate\DefaultCurrency;
+use App\Domain\Rate\RateBucket;
 use Carbon\CarbonImmutable;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Component\Uid\Ulid;
 
 /**
@@ -27,7 +30,7 @@ final readonly class TotalsRow
 {
     public function __construct(
         public bool $billable,
-        public ?float $rate,
+        public ?int $rateMinor,
         public ?string $currency,
         public int $seconds,
         public int $entries,
@@ -46,15 +49,15 @@ final readonly class TotalsRow
     }
 
     /**
-     * What the rows' time is worth: billable time at the project's rate, in the client's currency.
-     * Null unless the group is billable and has both a rate and a currency.
+     * The row's time as billable time at its rate, in the client's currency (the app default when the
+     * client has none). Null unless the row is billable and has a rate.
      */
-    public function amount(): ?float
+    public function bucket(): ?RateBucket
     {
-        if (! $this->billable || $this->rate === null || $this->currency === null) {
+        if (! $this->billable || $this->rateMinor === null) {
             return null;
         }
 
-        return $this->seconds / 3600 * $this->rate;
+        return new RateBucket($this->seconds, Money::ofMinor($this->rateMinor, DefaultCurrency::resolve($this->currency)));
     }
 }

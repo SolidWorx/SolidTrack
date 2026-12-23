@@ -16,6 +16,7 @@ namespace App\Twig\Components;
 use App\Entity\Project;
 use App\Form\InlineRateType;
 use App\Repository\ProjectRepository;
+use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
@@ -54,8 +55,17 @@ final class InlineRateEdit extends AbstractController
     public function mount(Project $project): void
     {
         $this->project = $project;
-        $hourlyRate = $this->project->getHourlyRate();
-        $this->rate = $hourlyRate !== null ? (string) $hourlyRate : '';
+        $this->rate = $this->currentAmount();
+    }
+
+    /**
+     * The step of the amount input: one minor unit of the project's currency.
+     */
+    public function getStep(): string
+    {
+        $digits = $this->project->getCurrency()->getMinorDigits();
+
+        return $digits === 0 ? '1' : '0.' . str_repeat('0', $digits - 1) . '1';
     }
 
     #[LiveAction]
@@ -68,25 +78,24 @@ final class InlineRateEdit extends AbstractController
     #[LiveAction]
     public function save(): void
     {
-        $form = $this->createForm(InlineRateType::class);
-        $form->submit(['hourlyRate' => $this->rate !== '' ? $this->rate : null]);
+        $form = $this->createForm(InlineRateType::class, data: null, options: ['currency' => $this->project->getCurrency()]);
+        $form->submit(['rate' => ['amount' => $this->rate]]);
 
         if (! $form->isValid()) {
             $this->formErrors = array_values(array_map(
                 static fn (FormError $e): string => $e->getMessage(),
-                iterator_to_array($form->get('hourlyRate')->getErrors()),
+                iterator_to_array($form->getErrors(deep: true)),
             ));
 
             return;
         }
 
-        /** @var array{hourlyRate: float|null} $data */
+        /** @var array{rate: Money|null} $data */
         $data = $form->getData();
-        $this->project->setHourlyRate($data['hourlyRate']);
+        $this->project->setRate($data['rate']);
         $this->projectRepository->save($this->project);
 
-        $hourlyRate = $this->project->getHourlyRate();
-        $this->rate = $hourlyRate !== null ? (string) $hourlyRate : '';
+        $this->rate = $this->currentAmount();
         $this->editing = false;
         $this->formErrors = [];
     }
@@ -94,9 +103,13 @@ final class InlineRateEdit extends AbstractController
     #[LiveAction]
     public function cancel(): void
     {
-        $hourlyRate = $this->project->getHourlyRate();
-        $this->rate = $hourlyRate !== null ? (string) $hourlyRate : '';
+        $this->rate = $this->currentAmount();
         $this->editing = false;
         $this->formErrors = [];
+    }
+
+    private function currentAmount(): string
+    {
+        return $this->project->getRate()?->getAmount() ?? '';
     }
 }
