@@ -20,10 +20,9 @@ use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\User;
+use App\Report\FilterChoices;
 use App\Report\ReportFilter;
-use App\Repository\ClientRepository;
 use App\Repository\ProjectRepository;
-use App\Repository\TagRepository;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -65,13 +64,15 @@ final class ReportDetailed extends AbstractController
     public string $billable = '';
 
     #[LiveProp(writable: true, url: true)]
+    public bool $includeArchived = false;
+
+    #[LiveProp(writable: true, url: true)]
     public int $page = 1;
 
     public function __construct(
         private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
-        private readonly ClientRepository $clientRepository,
-        private readonly TagRepository $tagRepository,
+        private readonly FilterChoices $filterChoices,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -155,18 +156,7 @@ final class ReportDetailed extends AbstractController
     #[ExposeInTemplate(name: 'filterOptions')]
     public function filterOptions(): array
     {
-        $projectCriteria = [];
-        if ($this->clientId !== '' && Ulid::isValid($this->clientId, Ulid::FORMAT_BASE_32)) {
-            $client = $this->clientRepository->find(Ulid::fromString($this->clientId));
-            if ($client !== null) {
-                $projectCriteria['client'] = $client;
-            }
-        }
-
-        return [
-            'projects' => $this->projectRepository->findBy($projectCriteria, ['name' => 'ASC']),
-            'clients' => $this->clientRepository->findBy([], ['name' => 'ASC']),
-            'tags' => $this->tagRepository->findBy([], ['name' => 'ASC']),
+        return $this->filterChoices->choices($this->clientId, $this->projectId, $this->tagIds, $this->includeArchived) + [
             'groupByOptions' => [],
         ];
     }

@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace App\Form;
 
 use App\Entity\Tag;
+use App\Repository\TagRepository;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
@@ -61,6 +63,7 @@ final class ManualTimeEntryType extends AbstractTimeEntryType
                 EntityType::class,
                 [
                     'class' => Tag::class,
+                    'query_builder' => static fn (TagRepository $repository): QueryBuilder => $repository->pickerQueryBuilder(),
                     'choice_label' => static fn (Tag $tag): string => sprintf(
                         '<span class="status-dot align-middle me-2" style="--tblr-status-color: %s"></span>%s',
                         htmlspecialchars($tag->getColor(), \ENT_QUOTES),

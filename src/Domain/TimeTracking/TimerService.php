@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Domain\TimeTracking;
 
+use App\Domain\Archive\ArchiveException;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntrySource;
@@ -41,10 +42,17 @@ final readonly class TimerService
     /**
      * Starts the entry as the user's running timer.
      *
+     * @throws ArchiveException when the entry points at an archived project, client or tag
+     *
      * @return ?TimeEntry the timer that was stopped to make room, if there was one
      */
     public function start(TimeEntry $entry, User $user, DateTimeInterface $now): ?TimeEntry
     {
+        $archived = $entry->archivedItemNames();
+        if ($archived !== []) {
+            throw ArchiveException::archivedItems($archived);
+        }
+
         $started = CarbonImmutable::instance($now);
 
         return $this->entityManager->wrapInTransaction(function () use ($entry, $user, $started): ?TimeEntry {

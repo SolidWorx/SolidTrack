@@ -21,9 +21,9 @@ use App\Domain\Report\ReportScope;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\User;
+use App\Report\FilterChoices;
 use App\Report\ReportFilter;
 use App\Repository\ProjectRepository;
-use App\Repository\TagRepository;
 use App\Repository\TimeEntryRepository;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
@@ -65,13 +65,16 @@ final class ProjectTimeEntries extends AbstractController
     public string $billable = '';
 
     #[LiveProp(writable: true, url: true)]
+    public bool $includeArchived = false;
+
+    #[LiveProp(writable: true, url: true)]
     public int $page = 1;
 
     public function __construct(
         private readonly TimeEntryRepository $timeEntryRepository,
         private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
-        private readonly TagRepository $tagRepository,
+        private readonly FilterChoices $filterChoices,
         private readonly ClockInterface $clock,
         private readonly BillableChartFactory $billableChartFactory,
     ) {
@@ -207,7 +210,7 @@ final class ProjectTimeEntries extends AbstractController
     public function filterOptions(): array
     {
         return [
-            'tags' => $this->tagRepository->findBy([], ['name' => 'ASC']),
+            'tags' => $this->filterChoices->choices('', '', $this->tagIds, $this->includeArchived)['tags'],
         ];
     }
 

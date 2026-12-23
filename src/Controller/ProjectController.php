@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Domain\Archive\ArchiveException;
+use App\Domain\Archive\ArchiveService;
 use App\Domain\Report\ReportQuery;
 use App\Entity\Project;
 use App\Entity\User;
@@ -26,10 +28,17 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route(path: '/projects')]
 final class ProjectController extends BaseController
 {
+    public function __construct(
+        private readonly ArchiveService $archiveService,
+        private readonly TranslatorInterface $translator,
+    ) {
+    }
+
     #[Route(path: '/', name: 'app_project_index', methods: ['GET'])]
     public function index(): Response
     {
@@ -95,11 +104,41 @@ final class ProjectController extends BaseController
         ]);
     }
 
+    #[Route(path: '/{id}/archive', name: 'app_project_archive', methods: ['POST'])]
+    public function archive(Request $request, Project $project): RedirectResponse
+    {
+        if ($this->isCsrfTokenValid('archive' . $project->getId(), $request->getPayload()->getString('_token'))) {
+            $this->archiveService->archiveProject($project);
+            $this->addFlash('success', $this->translator->trans('%name% was archived.', ['%name%' => (string) $project]));
+        }
+
+        return $this->redirectToRoute('app_project_index', [], Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route(path: '/{id}/restore', name: 'app_project_restore', methods: ['POST'])]
+    public function restore(Request $request, Project $project): RedirectResponse
+    {
+        if ($this->isCsrfTokenValid('restore' . $project->getId(), $request->getPayload()->getString('_token'))) {
+            try {
+                $this->archiveService->restoreProject($project);
+                $this->addFlash('success', $this->translator->trans('%name% was restored.', ['%name%' => (string) $project]));
+            } catch (ArchiveException) {
+                $this->addFlash('danger', $this->translator->trans('Restore the client of %name% first.', ['%name%' => (string) $project]));
+            }
+        }
+
+        return $this->redirectToRoute('app_project_index', [], Response::HTTP_SEE_OTHER);
+    }
+
     #[Route(path: '/{id}/delete', name: 'app_project_delete', methods: ['POST'])]
-    public function delete(Request $request, Project $project, ProjectRepository $projectRepository): RedirectResponse
+    public function delete(Request $request, Project $project): RedirectResponse
     {
         if ($this->isCsrfTokenValid('delete' . $project->getId(), $request->getPayload()->getString('_token'))) {
-            $projectRepository->remove($project);
+            try {
+                $this->archiveService->deleteProject($project);
+            } catch (ArchiveException) {
+                $this->addFlash('danger', $this->translator->trans('%name% has time entries, so it cannot be deleted. Archive it instead.', ['%name%' => (string) $project]));
+            }
         }
 
         return $this->redirectToRoute('app_project_index', [], Response::HTTP_SEE_OTHER);

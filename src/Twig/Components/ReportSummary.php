@@ -23,9 +23,9 @@ use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\User;
+use App\Report\FilterChoices;
 use App\Report\GroupBy;
 use App\Report\ReportFilter;
-use App\Repository\ClientRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\TagRepository;
 use Carbon\CarbonImmutable;
@@ -67,13 +67,16 @@ final class ReportSummary extends AbstractController
     public string $billable = '';
 
     #[LiveProp(writable: true, url: true)]
+    public bool $includeArchived = false;
+
+    #[LiveProp(writable: true, url: true)]
     public string $groupBy = 'project';
 
     public function __construct(
         private readonly ReportQuery $reportQuery,
         private readonly ProjectRepository $projectRepository,
-        private readonly ClientRepository $clientRepository,
         private readonly TagRepository $tagRepository,
+        private readonly FilterChoices $filterChoices,
         private readonly ClockInterface $clock,
         private readonly BillableChartFactory $billableChartFactory,
     ) {
@@ -259,18 +262,7 @@ final class ReportSummary extends AbstractController
     #[ExposeInTemplate(name: 'filterOptions')]
     public function filterOptions(): array
     {
-        $projectCriteria = [];
-        if ($this->clientId !== '' && Ulid::isValid($this->clientId, Ulid::FORMAT_BASE_32)) {
-            $client = $this->clientRepository->find(Ulid::fromString($this->clientId));
-            if ($client !== null) {
-                $projectCriteria['client'] = $client;
-            }
-        }
-
-        return [
-            'projects' => $this->projectRepository->findBy($projectCriteria, ['name' => 'ASC']),
-            'clients' => $this->clientRepository->findBy([], ['name' => 'ASC']),
-            'tags' => $this->tagRepository->findBy([], ['name' => 'ASC']),
+        return $this->filterChoices->choices($this->clientId, $this->projectId, $this->tagIds, $this->includeArchived) + [
             'groupByOptions' => array_map(
                 static fn (GroupBy $g): array => ['value' => $g->value, 'label' => $g->label()],
                 GroupBy::cases(),

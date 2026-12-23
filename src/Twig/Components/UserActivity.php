@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Archive\ArchiveException;
 use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
@@ -127,7 +128,13 @@ final class UserActivity extends AbstractController
             $resumed->addTag($tag);
         }
 
-        $running = $this->timerService->start($resumed, $this->currentUser(), $this->clock->now());
+        try {
+            $running = $this->timerService->start($resumed, $this->currentUser(), $this->clock->now());
+        } catch (ArchiveException) {
+            $this->addFlash('danger', $this->translator->trans('This entry is on an archived project, client or tag. Restore it before you track time on it.'));
+
+            return $this->redirectToRoute('dashboard');
+        }
 
         // Rendered by the layout's flash block as a Tabler alert, which is what
         // announces the state change to screen readers after the redirect.

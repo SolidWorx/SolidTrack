@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Archive\ArchiveService;
+use App\Domain\Archive\ItemUsage;
 use App\Domain\Report\ReportQuery;
 use App\Entity\Client;
 use App\Entity\User;
@@ -38,20 +40,24 @@ final class ClientList extends AbstractController
     #[LiveProp(writable: true, url: true)]
     public string $period = 'all';
 
+    #[LiveProp(writable: true, url: true)]
+    public bool $showArchived = false;
+
     /**
-     * @var list<array{client: Client, summary: UsageSummary}>|null
+     * @var list<array{client: Client, summary: UsageSummary, usage: ItemUsage}>|null
      */
     private ?array $rows = null;
 
     public function __construct(
         private readonly ClientRepository $clientRepository,
         private readonly ReportQuery $reportQuery,
+        private readonly ArchiveService $archiveService,
         private readonly ClockInterface $clock,
     ) {
     }
 
     /**
-     * @return list<array{client: Client, summary: UsageSummary}>
+     * @return list<array{client: Client, summary: UsageSummary, usage: ItemUsage}>
      */
     #[ExposeInTemplate(name: 'rows')]
     public function rows(): array
@@ -63,10 +69,13 @@ final class ClientList extends AbstractController
         [$from, $to] = $this->resolvePeriod();
         $summaries = $this->reportQuery->usageByClient($this->currentUser(), $from, $to);
 
+        $usage = $this->archiveService->usageByClient();
+
         $rows = [];
-        foreach ($this->clientRepository->findBy([], ['name' => 'ASC']) as $client) {
+        foreach ($this->clientRepository->listing($this->showArchived) as $client) {
             $key = $client->getId()?->toRfc4122();
             $rows[] = [
+                'usage' => $usage[(string) $client->getId()] ?? new ItemUsage(),
                 'client' => $client,
                 'summary' => ($key !== null && isset($summaries[$key]))
                     ? $summaries[$key]

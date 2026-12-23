@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\TimeTracking;
 
+use App\Domain\Archive\ArchiveException;
 use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
@@ -55,6 +56,36 @@ final class TimerServiceTest extends WorkspaceTestCase
         self::assertSame('Fresh start', $running->getDescription());
         self::assertSame(TimeEntrySource::Timer, $running->getSource());
         self::assertSame('2026-05-10 09:00:00', $running->getStartedAt()?->format('Y-m-d H:i:s'));
+    }
+
+    public function testATimerCannotStartOnAnArchivedProject(): void
+    {
+        $workspace = $this->createWorkspace();
+        $member = $this->createMember($workspace);
+        $project = $this->createProjectIn($workspace);
+        $project->archive();
+        $this->entityManager()
+            ->flush();
+
+        $this->expectException(ArchiveException::class);
+
+        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service()
+            ->start((new TimeEntry())->setProject($project), $member, CarbonImmutable::now()));
+    }
+
+    public function testATimerCannotStartWithAnArchivedTag(): void
+    {
+        $workspace = $this->createWorkspace();
+        $member = $this->createMember($workspace);
+        $tag = $this->createTagIn($workspace, 'old-tag');
+        $tag->archive(CarbonImmutable::now());
+        $this->entityManager()
+            ->flush();
+
+        $this->expectException(ArchiveException::class);
+
+        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service()
+            ->start((new TimeEntry())->addTag($tag), $member, CarbonImmutable::now()));
     }
 
     public function testStartingATimerStopsTheOneThatIsRunning(): void

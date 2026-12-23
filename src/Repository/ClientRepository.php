@@ -14,8 +14,10 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Client;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use SolidWorx\Platform\PlatformBundle\Repository\EntityRepository;
+use Symfony\Bridge\Doctrine\Types\UlidType;
 
 /**
  * @extends EntityRepository<Client>
@@ -25,5 +27,42 @@ final class ClientRepository extends EntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Client::class);
+    }
+
+    /**
+     * All rows by name, leaving out the archived ones unless asked for.
+     *
+     * @return list<Client>
+     */
+    public function listing(bool $includeArchived = false): array
+    {
+        $qb = $this->createQueryBuilder('c')
+            ->orderBy('c.name', 'ASC');
+
+        if (! $includeArchived) {
+            $qb->where('c.archivedAt IS NULL');
+        }
+
+        return array_values($qb->getQuery()->getResult());
+    }
+
+    /**
+     * The rows a picker may offer: the active ones, plus any that are already chosen so an open entry
+     * keeps showing what it is on.
+     *
+     * @param iterable<int, Client> $keep
+     */
+    public function pickerQueryBuilder(iterable $keep = []): QueryBuilder
+    {
+        $qb = $this->createQueryBuilder('c')
+            ->orderBy('c.name', 'ASC');
+
+        $conditions = ['c.archivedAt IS NULL'];
+        foreach ($keep as $index => $item) {
+            $conditions[] = sprintf('c.id = :keep%d', $index);
+            $qb->setParameter('keep' . $index, $item->getId(), UlidType::NAME);
+        }
+
+        return $qb->where($qb->expr()->orX(...$conditions));
     }
 }

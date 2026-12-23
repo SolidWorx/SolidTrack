@@ -13,16 +13,21 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Domain\Archive\ItemUsage;
+use App\Entity\Client;
 use App\Entity\Project;
+use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntryStatus;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\AbstractQuery;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use SolidWorx\Platform\PlatformBundle\Repository\EntityRepository;
 use Symfony\Bridge\Doctrine\Types\UlidType;
+use Symfony\Component\Uid\Ulid;
 
 /**
  * @extends EntityRepository<TimeEntry>
@@ -46,6 +51,61 @@ final class TimeEntryRepository extends EntityRepository
             ->getQuery()
             // Doctrine's implicit default; naming it keeps the hydrated result typed.
             ->getOneOrNullResult(AbstractQuery::HYDRATE_OBJECT);
+    }
+
+    /**
+     * Entries and tracked seconds per client, over the entries of its projects (running entries count as
+     * entries but add no seconds). Pass a client to look at that one only.
+     *
+     * @return array<string, ItemUsage> keyed by client id
+     */
+    public function usageByClient(?Client $client = null): array
+    {
+        $qb = $this->usageQueryBuilder('c.id')
+            ->join('t.project', 'p')
+            ->join('p.client', 'c')
+            ->groupBy('c.id');
+
+        if ($client instanceof Client) {
+            $qb->andWhere('c.id = :item')
+                ->setParameter('item', $client->getId(), UlidType::NAME);
+        }
+
+        return $this->usageRows($qb);
+    }
+
+    /**
+     * @return array<string, ItemUsage> keyed by project id
+     */
+    public function usageByProject(?Project $project = null): array
+    {
+        $qb = $this->usageQueryBuilder('p.id')
+            ->join('t.project', 'p')
+            ->groupBy('p.id');
+
+        if ($project instanceof Project) {
+            $qb->andWhere('p.id = :item')
+                ->setParameter('item', $project->getId(), UlidType::NAME);
+        }
+
+        return $this->usageRows($qb);
+    }
+
+    /**
+     * @return array<string, ItemUsage> keyed by tag id
+     */
+    public function usageByTag(?Tag $tag = null): array
+    {
+        $qb = $this->usageQueryBuilder('g.id')
+            ->join('t.tags', 'g')
+            ->groupBy('g.id');
+
+        if ($tag instanceof Tag) {
+            $qb->andWhere('g.id = :item')
+                ->setParameter('item', $tag->getId(), UlidType::NAME);
+        }
+
+        return $this->usageRows($qb);
     }
 
     public function countCompletedForProjectAndUser(User $user, Project $project): int
@@ -96,5 +156,28 @@ final class TimeEntryRepository extends EntityRepository
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    private function usageQueryBuilder(string $itemId): QueryBuilder
+    {
+        return $this->createQueryBuilder('t')
+            ->select($itemId . ' AS item_id', 'COUNT(t.id) AS entries', 'COALESCE(SUM(t.durationSeconds), 0) AS seconds');
+    }
+
+    /**
+     * @return array<string, ItemUsage>
+     */
+    private function usageRows(QueryBuilder $qb): array
+    {
+        /** @var list<array{item_id: Ulid, entries: int|string, seconds: int|string}> $rows */
+        $rows = $qb->getQuery()
+            ->getResult();
+
+        $usage = [];
+        foreach ($rows as $row) {
+            $usage[(string) $row['item_id']] = new ItemUsage((int) $row['entries'], (int) $row['seconds']);
+        }
+
+        return $usage;
     }
 }

@@ -2,7 +2,11 @@
     <div class="card">
         <div class="card-header">
             <h3 class="card-title">{{ 'All projects'|trans }}</h3>
-            <div class="card-actions">
+            <div class="card-actions d-flex align-items-center gap-3">
+                <label class="form-check mb-0">
+                    <input type="checkbox" class="form-check-input" data-model="showArchived" {{ showArchived ? 'checked' : '' }}>
+                    <span class="form-check-label">{{ 'Show archived'|trans }}</span>
+                </label>
                 <div class="nav nav-segmented" role="group" aria-label="{{ 'Time window'|trans }}">
                     {% for opt in periodOptions %}
                         <label class="nav-link{{ period == opt.value ? ' active' : '' }}">
@@ -33,6 +37,7 @@
                             <td>
                                 <span class="status-dot align-middle me-2" style="--tblr-status-color: {{ row.project.color }}" aria-hidden="true"></span>
                                 <a href="{{ path('app_project_show', {'id': row.project.id}) }}" class="text-reset">{{ row.project.name }}</a>
+                                {% if row.project.archived %}<span class="badge bg-secondary-lt ms-2">{{ 'Archived'|trans }}</span>{% endif %}
                             </td>
                             <td>{{ row.project.client }}</td>
                             <td class="text-end">
@@ -74,7 +79,7 @@
                                         {{ ux_icon('tabler:pencil', {class: 'icon'}) }}
                                         {{ 'Edit'|trans }}
                                     </a>
-                                    {{ include('project/_delete_form.html.twig', {'project': row.project}) }}
+                                    {{ include('components/_archive_actions.html.twig', {'kind': 'project', 'item': row.project, 'usage': row.usage}) }}
                                 </div>
                             </td>
                         </tr>

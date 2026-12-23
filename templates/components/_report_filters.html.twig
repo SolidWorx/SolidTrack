@@ -16,7 +16,7 @@
                     <option value="">{{ 'All clients'|trans }}</option>
                     {% for client in filterOptions.clients %}
                         {% set cid = client.id ~ '' %}
-                        <option value="{{ cid }}" {{ clientId == cid ? 'selected' : '' }}>{{ client.name }}</option>
+                        <option value="{{ cid }}" {{ clientId == cid ? 'selected' : '' }}>{{ client.name }}{{ client.archived ? ' (' ~ 'archived'|trans ~ ')' : '' }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -41,7 +41,7 @@
                         <optgroup label="{{ clientName }}">
                             {% for project in projects %}
                                 {% set pid = project.id ~ '' %}
-                                {% set optionLabel = '<span class="status-dot align-middle me-2" style="--tblr-status-color: ' ~ project.color ~ '"></span>' ~ project.name %}
+                                {% set optionLabel = '<span class="status-dot align-middle me-2" style="--tblr-status-color: ' ~ project.color ~ '"></span>' ~ project.name ~ (project.archived ? ' (' ~ 'archived'|trans ~ ')' : '') %}
                                 <option value="{{ pid }}" {{ projectId == pid ? 'selected' : '' }}>{{ optionLabel }}</option>
                             {% endfor %}
                         </optgroup>
@@ -69,6 +69,11 @@
             {% endif %}
         </div>
 
+        <label class="form-check mt-3 mb-0">
+            <input type="checkbox" class="form-check-input" data-model="includeArchived" {{ includeArchived ? 'checked' : '' }}>
+            <span class="form-check-label">{{ 'Include archived clients, projects and tags in the filters'|trans }}</span>
+        </label>
+
         {% if filterOptions.tags is not empty %}
             <div class="mt-3">
                 <label class="form-label">{{ 'Tags'|trans }}</label>
@@ -84,7 +89,7 @@
                                    data-model="tagIds"
                                    {{ active ? 'checked' : '' }}>
                             {{ ux_icon('tabler:tag', {class: 'icon'}) }}
-                            {{ tag.name }}
+                            {{ tag.name }}{{ tag.archived ? ' (' ~ 'archived'|trans ~ ')' : '' }}
                         </label>
                     {% endfor %}
                 </div>

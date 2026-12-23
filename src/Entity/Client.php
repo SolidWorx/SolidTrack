@@ -14,8 +14,10 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Repository\ClientRepository;
+use Carbon\CarbonImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
@@ -47,10 +49,13 @@ class Client implements Stringable, TenantAwareInterface
     #[ORM\Column(length: 3, nullable: true)]
     private ?string $currency = null;
 
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?CarbonImmutable $archivedAt = null;
+
     /**
      * @var Collection<int, Project>
      */
-    #[ORM\OneToMany(targetEntity: Project::class, mappedBy: 'client', cascade: ['remove'], orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: Project::class, mappedBy: 'client')]
     private Collection $projects;
 
     public function __construct()
@@ -83,6 +88,30 @@ class Client implements Stringable, TenantAwareInterface
     public function setCurrency(?string $currency): static
     {
         $this->currency = $currency;
+
+        return $this;
+    }
+
+    public function getArchivedAt(): ?CarbonImmutable
+    {
+        return $this->archivedAt;
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archivedAt instanceof CarbonImmutable;
+    }
+
+    public function archive(CarbonImmutable $at): static
+    {
+        $this->archivedAt ??= $at;
+
+        return $this;
+    }
+
+    public function restore(): static
+    {
+        $this->archivedAt = null;
 
         return $this;
     }

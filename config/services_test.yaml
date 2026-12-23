@@ -1,0 +1,8 @@
+services:
+    # SQLite ignores foreign keys unless asked to enforce them. The tests turn enforcement on so the
+    # ON DELETE RESTRICT rules on projects, clients and tags are checked the way PostgreSQL and MySQL
+    # check them. It stays off outside the tests: SQLite migrations rebuild whole tables, which with
+    # enforcement on would cascade-delete rows that reference them.
+    Doctrine\DBAL\Driver\AbstractSQLiteDriver\Middleware\EnableForeignKeys:
+        tags:
+            - { name: doctrine.middleware, priority: 1000 }

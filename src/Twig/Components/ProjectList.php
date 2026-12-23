@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Archive\ArchiveService;
+use App\Domain\Archive\ItemUsage;
 use App\Domain\Report\ReportQuery;
 use App\Entity\Project;
 use App\Entity\User;
@@ -38,20 +40,24 @@ final class ProjectList extends AbstractController
     #[LiveProp(writable: true, url: true)]
     public string $period = 'all';
 
+    #[LiveProp(writable: true, url: true)]
+    public bool $showArchived = false;
+
     /**
-     * @var list<array{project: Project, summary: UsageSummary}>|null
+     * @var list<array{project: Project, summary: UsageSummary, usage: ItemUsage}>|null
      */
     private ?array $rows = null;
 
     public function __construct(
         private readonly ProjectRepository $projectRepository,
         private readonly ReportQuery $reportQuery,
+        private readonly ArchiveService $archiveService,
         private readonly ClockInterface $clock,
     ) {
     }
 
     /**
-     * @return list<array{project: Project, summary: UsageSummary}>
+     * @return list<array{project: Project, summary: UsageSummary, usage: ItemUsage}>
      */
     #[ExposeInTemplate(name: 'rows')]
     public function rows(): array
@@ -63,10 +69,13 @@ final class ProjectList extends AbstractController
         [$from, $to] = $this->resolvePeriod();
         $summaries = $this->reportQuery->usageByProject($this->currentUser(), $from, $to);
 
+        $usage = $this->archiveService->usageByProject();
+
         $rows = [];
-        foreach ($this->projectRepository->findBy([], ['name' => 'ASC']) as $project) {
+        foreach ($this->projectRepository->listing($this->showArchived) as $project) {
             $key = $project->getId()?->toRfc4122();
             $rows[] = [
+                'usage' => $usage[(string) $project->getId()] ?? new ItemUsage(),
                 'project' => $project,
                 'summary' => ($key !== null && isset($summaries[$key]))
                     ? $summaries[$key]
