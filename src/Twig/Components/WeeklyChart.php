@@ -14,10 +14,12 @@ declare(strict_types=1);
 namespace App\Twig\Components;
 
 use App\Chart\BillableChartFactory;
+use App\Domain\Report\PeriodTotals;
+use App\Domain\Report\ReportDimension;
+use App\Domain\Report\ReportQuery;
+use App\Domain\Report\ReportScope;
 use App\Entity\TimeEntry;
 use App\Entity\User;
-use App\Repository\TimeEntryRepository;
-use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -43,7 +45,7 @@ final class WeeklyChart extends AbstractController
     public int $weekOffset = 0;
 
     public function __construct(
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
         private readonly ClockInterface $clock,
         private readonly BillableChartFactory $billableChartFactory,
     ) {
@@ -96,25 +98,11 @@ final class WeeklyChart extends AbstractController
     #[LiveListener(eventName: 'entry-updated')]
     public function totals(): array
     {
-        $billableHours = 0.0;
-        $nonBillableHours = 0.0;
-
-        foreach ($this->loadEntries() as $entry) {
-            $duration = $entry->getDuration();
-            if ($duration === null) {
-                continue;
-            }
-
-            if ($entry->isBillable()) {
-                $billableHours += $duration->totalHours;
-            } else {
-                $nonBillableHours += $duration->totalHours;
-            }
-        }
+        $totals = $this->weekTotals();
 
         return [
-            'total' => Duration::fromHours($billableHours + $nonBillableHours),
-            'billable' => Duration::fromHours($billableHours),
+            'total' => $totals->total(),
+            'billable' => $totals->billable(),
         ];
     }
 
@@ -123,25 +111,34 @@ final class WeeklyChart extends AbstractController
     {
         [$start] = $this->range();
 
-        $perDay = array_fill(0, 7, ['billable' => 0.0, 'nonBillable' => 0.0]);
+        $billableSeconds = array_fill(0, 7, 0);
+        $nonBillableSeconds = array_fill(0, 7, 0);
 
-        foreach ($this->loadEntries() as $entry) {
-            $duration = $entry->getDuration();
-            $dateStart = $entry->getDateStart();
-            if ($duration === null || $dateStart === null) {
-                continue;
+        // Days are cut in PHP: a day starts at midnight in the app's time zone, which SQL cannot portably do.
+        $points = [];
+        foreach ($this->reportQuery->totals($this->scope(), ReportDimension::StartedAt) as $row) {
+            if ($row->startedAt instanceof CarbonImmutable) {
+                $points[] = [$row->startedAt, $row->billable, $row->seconds];
             }
+        }
 
+        $now = CarbonImmutable::instance($this->clock->now());
+        $running = $this->reportQuery->runningEntryIn($this->scope(), $now);
+        if ($running instanceof TimeEntry && $running->getStartedAt() instanceof CarbonImmutable) {
+            $points[] = [$running->getStartedAt(), $running->isBillable(), $running->elapsedSeconds($now) ?? 0];
+        }
+
+        foreach ($points as [$startedAt, $billable, $seconds]) {
             $dayIndex = (int) $start->startOfDay()
-                ->diffInDays($dateStart->startOfDay(), absolute: false);
+                ->diffInDays($startedAt->startOfDay(), absolute: false);
             if ($dayIndex < 0 || $dayIndex > 6) {
                 continue;
             }
 
-            if ($entry->isBillable()) {
-                $perDay[$dayIndex]['billable'] += $duration->totalHours;
+            if ($billable) {
+                $billableSeconds[$dayIndex] += $seconds;
             } else {
-                $perDay[$dayIndex]['nonBillable'] += $duration->totalHours;
+                $nonBillableSeconds[$dayIndex] += $seconds;
             }
         }
 
@@ -150,11 +147,27 @@ final class WeeklyChart extends AbstractController
         $nonBillable = [];
         for ($i = 0; $i < 7; ++$i) {
             $labels[] = $start->copy()->addDays($i)->format('D');
-            $billable[] = round($perDay[$i]['billable'], 2);
-            $nonBillable[] = round($perDay[$i]['nonBillable'], 2);
+            $billable[] = round($billableSeconds[$i] / 3600, 2);
+            $nonBillable[] = round($nonBillableSeconds[$i] / 3600, 2);
         }
 
         return $this->billableChartFactory->create($labels, $billable, $nonBillable);
+    }
+
+    private function weekTotals(): PeriodTotals
+    {
+        $scope = $this->scope();
+        $now = CarbonImmutable::instance($this->clock->now());
+
+        // The running timer counts in whichever week it started.
+        return $this->reportQuery->livePeriodTotals($scope, $now);
+    }
+
+    private function scope(): ReportScope
+    {
+        [$start, $end] = $this->range();
+
+        return new ReportScope($this->currentUser(), $start, $end);
     }
 
     /**
@@ -165,20 +178,6 @@ final class WeeklyChart extends AbstractController
         $base = CarbonImmutable::instance($this->clock->now())->addWeeks($this->weekOffset);
 
         return [$base->startOfWeek(), $base->endOfWeek()];
-    }
-
-    /**
-     * @return iterable<TimeEntry>
-     */
-    private function loadEntries(): iterable
-    {
-        [$start, $end] = $this->range();
-
-        return $this->timeEntryRepository->findCompletedTrackersForUserInRange(
-            $this->currentUser(),
-            $start,
-            $end,
-        );
     }
 
     private function currentUser(): User

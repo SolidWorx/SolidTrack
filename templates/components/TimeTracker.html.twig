@@ -1,5 +1,5 @@
 {% set initial_elapsed = entry
-    ? entry.dateStart.diffAsCarbonInterval('now', true).cascade().format('%H:%I:%S')
+    ? entry.startedAt.diffAsCarbonInterval('now', true).cascade().format('%H:%I:%S')
     : '00:00:00'
 %}
 {% set is_running = entry is not null %}
@@ -73,7 +73,7 @@
 
         <div class="st-timer-display fw-bold font-monospace text-tabular"
              id="time-tracker-display"
-             {{ stimulus_controller('time-tracker', {'time': entry.dateStart.timestampMs|default(0)}) }}>
+             {{ stimulus_controller('time-tracker', {'time': entry.startedAt.timestampMs|default(0)}) }}>
             {% if is_running %}
                 <span id="time-tracker-dot" class="status-dot status-danger st-live-dot me-3"></span>
             {% endif %}

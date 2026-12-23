@@ -13,8 +13,12 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-enum TimeEntryType: string
+enum TimeEntrySource: string
 {
-    case TRACKING = 'tracking';
-    case MANUAL = 'manual';
+    case Timer = 'timer';
+    case Manual = 'manual';
+    case Grid = 'grid';
+    case Import = 'import';
+    case Api = 'api';
+    case Calendar = 'calendar';
 }

@@ -13,8 +13,9 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Report\ReportQuery;
+use App\Domain\Report\ReportScope;
 use App\Entity\User;
-use App\Repository\TimeEntryRepository;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -31,7 +32,7 @@ final class DashboardStats extends AbstractController
     use DefaultActionTrait;
 
     public function __construct(
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -52,47 +53,17 @@ final class DashboardStats extends AbstractController
     {
         $user = $this->currentUser();
         $now = CarbonImmutable::instance($this->clock->now());
-        $weekStart = $now->startOfWeek();
-        $weekEnd = $now->endOfWeek();
 
-        $todayTotal = CarbonInterval::create();
-        $weekTotal = CarbonInterval::create();
-        $weekBillable = CarbonInterval::create();
-        $weekNonBillable = CarbonInterval::create();
-        $earnings = [];
-
-        foreach ($this->timeEntryRepository->findCompletedTrackersForUserInRange($user, $weekStart, $weekEnd) as $entry) {
-            $duration = $entry->getDuration();
-            if ($duration === null) {
-                continue;
-            }
-
-            $weekTotal = $weekTotal->add($duration);
-
-            if ($entry->getDateStart()?->isToday() === true) {
-                $todayTotal = $todayTotal->add($duration);
-            }
-
-            if ($entry->isBillable()) {
-                $weekBillable = $weekBillable->add($duration);
-
-                $project = $entry->getProject();
-                $rate = $project?->getHourlyRate();
-                $currency = $project?->getClient()?->getCurrency();
-                if ($rate !== null && $currency !== null) {
-                    $earnings[$currency] = ($earnings[$currency] ?? 0.0) + ($duration->totalHours * $rate);
-                }
-            } else {
-                $weekNonBillable = $weekNonBillable->add($duration);
-            }
-        }
+        // Completed entries are summed in SQL; the running timer's time so far is added on top.
+        $today = $this->reportQuery->livePeriodTotals(new ReportScope($user, $now->startOfDay(), $now->endOfDay()), $now);
+        $week = $this->reportQuery->livePeriodTotals(new ReportScope($user, $now->startOfWeek(), $now->endOfWeek()), $now);
 
         return [
-            'today_total' => $todayTotal,
-            'week_total' => $weekTotal,
-            'week_billable' => $weekBillable,
-            'week_non_billable' => $weekNonBillable,
-            'week_earnings' => $earnings,
+            'today_total' => $today->total(),
+            'week_total' => $week->total(),
+            'week_billable' => $week->billable(),
+            'week_non_billable' => $week->nonBillable(),
+            'week_earnings' => $week->amounts,
         ];
     }
 

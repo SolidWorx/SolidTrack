@@ -13,15 +13,20 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Report\ReportDimension;
+use App\Domain\Report\ReportQuery;
+use App\Domain\Report\ReportScope;
 use App\Entity\Project;
+use App\Entity\TimeEntry;
 use App\Entity\User;
-use App\Repository\TimeEntryRepository;
+use App\Repository\ProjectRepository;
 use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Uid\Ulid;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveListener;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
@@ -35,7 +40,8 @@ final class TopProjects extends AbstractController
     private const int LIMIT = 5;
 
     public function __construct(
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
+        private readonly ProjectRepository $projectRepository,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -56,38 +62,50 @@ final class TopProjects extends AbstractController
         $start = $now->startOfWeek();
         $end = $now->endOfWeek();
 
-        /** @var array<string, array{project: Project, hours: float}> $byProject */
-        $byProject = [];
+        $scope = new ReportScope($user, $start, $end);
 
-        foreach ($this->timeEntryRepository->findCompletedTrackersForUserInRange($user, $start, $end) as $entry) {
-            $project = $entry->getProject();
-            $duration = $entry->getDuration();
-            if ($project === null || $duration === null) {
+        /** @var array<string, array{id: string, seconds: int}> $byProject */
+        $byProject = [];
+        foreach ($this->reportQuery->totals($scope, ReportDimension::Project) as $row) {
+            if ($row->projectId === null) {
                 continue;
             }
 
-            $key = (string) $project->getId();
-            $byProject[$key] ??= ['project' => $project, 'hours' => 0.0];
-            $byProject[$key]['hours'] += $duration->totalHours;
+            $key = $row->projectId->toRfc4122();
+            $byProject[$key] ??= ['id' => $key, 'seconds' => 0];
+            $byProject[$key]['seconds'] += $row->seconds;
         }
 
-        usort($byProject, static fn (array $a, array $b): int => $b['hours'] <=> $a['hours']);
+        $running = $this->reportQuery->runningEntryIn($scope, $now);
+        $runningProject = $running?->getProject();
+        if ($running instanceof TimeEntry && $runningProject instanceof Project && $runningProject->getId() instanceof Ulid) {
+            $key = $runningProject->getId()->toRfc4122();
+            $byProject[$key] ??= ['id' => $key, 'seconds' => 0];
+            $byProject[$key]['seconds'] += $running->elapsedSeconds($now) ?? 0;
+        }
 
-        $totalHours = array_sum(array_column($byProject, 'hours'));
+        usort($byProject, static fn (array $a, array $b): int => $b['seconds'] <=> $a['seconds']);
         $top = array_slice($byProject, 0, self::LIMIT);
+        $totalSeconds = array_sum(array_column($byProject, 'seconds'));
 
+        // Only the few projects that are shown are loaded as entities.
         $projects = [];
         foreach ($top as $row) {
+            $project = $this->projectRepository->find(Ulid::fromString($row['id']));
+            if (! $project instanceof Project) {
+                continue;
+            }
+
             $projects[] = [
-                'project' => $row['project'],
-                'duration' => Duration::fromHours($row['hours']),
-                'percent' => $totalHours > 0 ? ($row['hours'] / $totalHours) * 100 : 0.0,
+                'project' => $project,
+                'duration' => Duration::fromSeconds($row['seconds']),
+                'percent' => $totalSeconds > 0 ? ($row['seconds'] / $totalSeconds) * 100 : 0.0,
             ];
         }
 
         return [
             'projects' => $projects,
-            'total' => Duration::fromHours($totalHours),
+            'total' => Duration::fromSeconds($totalSeconds),
         ];
     }
 

@@ -18,8 +18,8 @@ use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use Carbon\CarbonImmutable;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
 
@@ -83,11 +83,11 @@ trait CreatesWorkspaceData
             $entry->setUser($user)
                 ->setProject($project)
                 ->setDescription($description)
-                ->setDateStart(CarbonImmutable::now()->subHours(3))
-                ->setDateEnd(CarbonImmutable::now()->subHours(2))
+                ->setStartedAt(CarbonImmutable::now()->subHours(3))
+                ->setEndedAt(CarbonImmutable::now()->subHours(2))
                 ->setBillable(true)
                 ->setStatus(TimeEntryStatus::COMPLETED)
-                ->setEntryType(TimeEntryType::TRACKING);
+                ->setSource(TimeEntrySource::Timer);
             $this->entityManager()
                 ->persist($entry);
             $this->entityManager()
@@ -103,9 +103,9 @@ trait CreatesWorkspaceData
             $entry = new TimeEntry();
             $entry->setUser($user)
                 ->setProject($project)
-                ->setDateStart(CarbonImmutable::now()->subHour())
-                ->setStatus(TimeEntryStatus::TRACKING)
-                ->setEntryType(TimeEntryType::TRACKING);
+                ->setStartedAt(CarbonImmutable::now()->subHour())
+                ->setStatus(TimeEntryStatus::RUNNING)
+                ->setSource(TimeEntrySource::Timer);
             $this->entityManager()
                 ->persist($entry);
             $this->entityManager()

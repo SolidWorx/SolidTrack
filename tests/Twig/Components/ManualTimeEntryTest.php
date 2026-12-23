@@ -18,8 +18,8 @@ use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Form\AbstractTimeEntryType;
 use App\Repository\TimeEntryRepository;
 use App\Tests\Support\WorkspaceTestCase;
@@ -90,8 +90,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
             'project' => (string) $project->getId(),
             'tags' => [(string) $tag->getId()],
             'billable' => '1',
-            'dateStart' => '2026-09-01T09:00',
-            'dateEnd' => '2026-09-01T11:30',
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T11:30',
         ]);
 
         $response = $this->component->save();
@@ -107,9 +107,9 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
         self::assertSame($project->getId()?->toRfc4122(), $entry->getProject()?->getId()?->toRfc4122());
         self::assertTrue($entry->isBillable());
         self::assertSame(TimeEntryStatus::COMPLETED, $entry->getStatus());
-        self::assertSame(TimeEntryType::MANUAL, $entry->getEntryType());
-        self::assertSame('2026-09-01 09:00', $entry->getDateStart()?->format('Y-m-d H:i'));
-        self::assertSame('2026-09-01 11:30', $entry->getDateEnd()?->format('Y-m-d H:i'));
+        self::assertSame(TimeEntrySource::Manual, $entry->getSource());
+        self::assertSame('2026-09-01 09:00', $entry->getStartedAt()?->format('Y-m-d H:i'));
+        self::assertSame('2026-09-01 11:30', $entry->getEndedAt()?->format('Y-m-d H:i'));
         self::assertSame(150.0, $entry->getDuration()?->totalMinutes);
         self::assertCount(1, $entry->getTags());
         $firstTag = $entry->getTags()
@@ -124,8 +124,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
-            'dateStart' => '2026-09-01T09:00',
-            'dateEnd' => '2026-09-01T09:45',
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T09:45',
         ]);
 
         $this->component->save();
@@ -143,8 +143,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
-            'dateStart' => '2026-09-01T11:30',
-            'dateEnd' => '2026-09-01T09:00',
+            'startedAt' => '2026-09-01T11:30',
+            'endedAt' => '2026-09-01T09:00',
         ]);
 
         $this->expectException(UnprocessableEntityHttpException::class);
@@ -159,8 +159,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
-            'dateStart' => '2026-09-01T09:00',
-            'dateEnd' => '2026-09-01T09:00',
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T09:00',
         ]);
 
         $this->expectException(UnprocessableEntityHttpException::class);
@@ -174,8 +174,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
 
         $this->authenticate($user);
         $this->component->formValues = $this->formValues([
-            'dateStart' => '2026-09-01T09:00',
-            'dateEnd' => '',
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '',
         ]);
 
         $this->expectException(UnprocessableEntityHttpException::class);
@@ -190,8 +190,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
 
         $this->authenticate($user);
         $values = $this->formValues([
-            'dateStart' => '2026-09-01T09:00',
-            'dateEnd' => '2026-09-01T11:30',
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T11:30',
         ]);
         $values['_token'] = 'forged';
         $this->component->formValues = $values;
@@ -205,8 +205,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
     public function testSaveWithoutAnAuthenticatedUserIsRefused(): void
     {
         $this->component->formValues = $this->formValues([
-            'dateStart' => '2026-09-01T09:00',
-            'dateEnd' => '2026-09-01T11:30',
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T11:30',
         ]);
 
         $this->expectException(LogicException::class);
@@ -232,8 +232,8 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
             'project' => '',
             'tags' => [],
             'billable' => null,
-            'dateStart' => '',
-            'dateEnd' => '',
+            'startedAt' => '',
+            'endedAt' => '',
             '_token' => $csrf->getToken(AbstractTimeEntryType::CSRF_TOKEN_ID)->getValue(),
         ], $overrides);
     }

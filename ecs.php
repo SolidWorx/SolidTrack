@@ -69,7 +69,7 @@ return ECSConfig::configure()
         VoidReturnFixer::class,
     ])
     ->withConfiguredRule(SingleClassElementPerStatementFixer::class, ['elements' => ['const', 'property']])
-    ->withConfiguredRule(ClassDefinitionFixer::class, ['single_line' => \true])
+    ->withConfiguredRule(ClassDefinitionFixer::class, ['single_line' => true])
     ->withConfiguredRule(OrderedImportsFixer::class, ['imports_order' => ['const', 'class', 'function']])
     ->withConfiguredRule(HeaderCommentFixer::class, [
         'comment_type' => 'comment',

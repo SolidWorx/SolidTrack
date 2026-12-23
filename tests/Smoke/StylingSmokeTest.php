@@ -17,8 +17,8 @@ use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -79,24 +79,24 @@ final class StylingSmokeTest extends WorkspaceTestCase
             $entry = new TimeEntry();
             $entry->setUser($user)
                 ->setProject($project)
-                ->setDateStart(CarbonImmutable::now()->subHours(3))
-                ->setDateEnd(CarbonImmutable::now()->subHour())
+                ->setStartedAt(CarbonImmutable::now()->subHours(3))
+                ->setEndedAt(CarbonImmutable::now()->subHour())
                 ->setBillable(true)
                 ->setDescription('Landing page work')
                 ->setStatus(TimeEntryStatus::COMPLETED)
-                ->setEntryType(TimeEntryType::MANUAL);
+                ->setSource(TimeEntrySource::Manual);
             $entry->addTag($tag);
             $em->persist($entry);
 
             $entry2 = new TimeEntry();
             $entry2->setUser($user)
                 ->setProject($project)
-                ->setDateStart(CarbonImmutable::now()->subHours(8))
-                ->setDateEnd(CarbonImmutable::now()->subHours(7))
+                ->setStartedAt(CarbonImmutable::now()->subHours(8))
+                ->setEndedAt(CarbonImmutable::now()->subHours(7))
                 ->setBillable(false)
                 ->setDescription('Standup')
                 ->setStatus(TimeEntryStatus::COMPLETED)
-                ->setEntryType(TimeEntryType::MANUAL);
+                ->setSource(TimeEntrySource::Manual);
             $em->persist($entry2);
 
             $em->flush();

@@ -62,15 +62,15 @@ final class DemoWorkspaceSeederTest extends KernelTestCase
             self::assertCount(8, $em->getRepository(Tag::class)->findAll());
 
             $entries = $em->getRepository(TimeEntry::class)->findAll();
-            $running = array_values(array_filter($entries, static fn (TimeEntry $e): bool => $e->getDateEnd() === null));
+            $running = array_values(array_filter($entries, static fn (TimeEntry $e): bool => $e->getEndedAt() === null));
             self::assertCount(1, $running);
-            self::assertSame(TimeEntryStatus::TRACKING, $running[0]->getStatus());
+            self::assertSame(TimeEntryStatus::RUNNING, $running[0]->getStatus());
 
             $perUserDay = [];
             $crossedMidnight = 0;
             foreach ($entries as $entry) {
-                $start = $entry->getDateStart();
-                $end = $entry->getDateEnd();
+                $start = $entry->getStartedAt();
+                $end = $entry->getEndedAt();
                 self::assertNotNull($start);
                 self::assertNotNull($entry->getUser());
 

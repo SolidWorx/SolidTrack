@@ -57,15 +57,15 @@ final class UserActivity extends AbstractController
         $user = $this->currentUser();
         foreach ($this->timeEntryRepository->findCompleteTrackersForUser($user) as $tracker) {
             $duration = $tracker->getDuration();
-            $dateStart = $tracker->getDateStart();
-            if ($duration === null || $dateStart === null) {
+            $startedAt = $tracker->getStartedAt();
+            if ($duration === null || $startedAt === null) {
                 continue;
             }
 
             $group = match (true) {
-                $dateStart->isToday() => $this->translator->trans('Today'),
-                $dateStart->isYesterday() => $this->translator->trans('Yesterday'),
-                default => $dateStart->format('D d M Y'),
+                $startedAt->isToday() => $this->translator->trans('Today'),
+                $startedAt->isYesterday() => $this->translator->trans('Yesterday'),
+                default => $startedAt->format('D d M Y'),
             };
 
             $groups[$group] ??= [

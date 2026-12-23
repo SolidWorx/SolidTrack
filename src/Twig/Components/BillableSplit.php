@@ -13,8 +13,9 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
+use App\Domain\Report\ReportQuery;
+use App\Domain\Report\ReportScope;
 use App\Entity\User;
-use App\Repository\TimeEntryRepository;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -32,7 +33,7 @@ final class BillableSplit extends AbstractController
     use DefaultActionTrait;
 
     public function __construct(
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly ReportQuery $reportQuery,
         private readonly ClockInterface $clock,
         private readonly Security $security,
     ) {
@@ -49,21 +50,9 @@ final class BillableSplit extends AbstractController
         $user = $this->currentUser();
         $now = CarbonImmutable::instance($this->clock->now());
 
-        $billable = CarbonInterval::create();
-        $nonBillable = CarbonInterval::create();
-
-        foreach ($this->timeEntryRepository->findCompletedTrackersForUserInRange($user, $now->startOfWeek(), $now->endOfWeek()) as $entry) {
-            $duration = $entry->getDuration();
-            if ($duration === null) {
-                continue;
-            }
-
-            if ($entry->isBillable()) {
-                $billable = $billable->add($duration);
-            } else {
-                $nonBillable = $nonBillable->add($duration);
-            }
-        }
+        $week = $this->reportQuery->livePeriodTotals(new ReportScope($user, $now->startOfWeek(), $now->endOfWeek()), $now);
+        $billable = $week->billable();
+        $nonBillable = $week->nonBillable();
 
         $totalSeconds = $billable->totalSeconds + $nonBillable->totalSeconds;
         $pct = $totalSeconds > 0 ? (int) round($billable->totalSeconds / $totalSeconds * 100) : 0;

@@ -16,16 +16,23 @@ namespace App\Time;
 use Carbon\CarbonInterval;
 
 /**
- * `CarbonInterval::hours()` builds its interval from a *string*, so the float has
- * to survive being stringified. Summing durations leaves residuals like 1.3E-7,
- * which PHP renders in scientific notation and Carbon rejects ("Invalid part
- * 1.3E-"). Durations here are only second-accurate, so rounding to whole seconds
- * is lossless and keeps the value at 0 or >= 1/3600 — always a plain decimal.
+ * Intervals are built from whole hours, minutes and seconds, never from a float. `CarbonInterval::hours()`
+ * builds its interval from a *string*, so a fractional hour can lose a second, and a residual such as
+ * 1.3E-7 is rendered in scientific notation, which Carbon rejects ("Invalid part 1.3E-"). Durations here
+ * are only second-accurate, so working in whole seconds is lossless.
  */
 final readonly class Duration
 {
     public static function fromHours(float $hours): CarbonInterval
     {
-        return CarbonInterval::hours(round($hours * 3600) / 3600);
+        return self::fromSeconds((int) round($hours * 3600));
+    }
+
+    public static function fromSeconds(int $seconds): CarbonInterval
+    {
+        $sign = $seconds < 0 ? -1 : 1;
+        $seconds = abs($seconds);
+
+        return CarbonInterval::create(0, 0, 0, 0, $sign * intdiv($seconds, 3600), $sign * intdiv($seconds % 3600, 60), $sign * ($seconds % 60));
     }
 }

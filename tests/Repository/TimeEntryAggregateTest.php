@@ -13,12 +13,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Repository;
 
+use App\Domain\Report\ReportQuery;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
-use App\Enum\TimeEntryType;
 use App\Repository\TimeEntryRepository;
 use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
@@ -26,17 +27,21 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(TimeEntryRepository::class)]
+#[CoversClass(ReportQuery::class)]
 final class TimeEntryAggregateTest extends WorkspaceTestCase
 {
     private EntityManagerInterface $em;
 
     private TimeEntryRepository $repository;
 
+    private ReportQuery $reportQuery;
+
     protected function setUp(): void
     {
         self::bootKernel();
         $this->em = $this->entityManager();
         $this->repository = $this->em->getRepository(TimeEntry::class);
+        $this->reportQuery = static::getContainer()->get(ReportQuery::class);
         $this->enterWorkspace($this->createWorkspace());
     }
 
@@ -51,7 +56,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $this->createEntry($user, $project, '2026-05-11 09:00:00', '2026-05-11 10:00:00', false);
         $this->em->flush();
 
-        $summaries = $this->repository->aggregateByProjectForUser($user, null, null);
+        $summaries = $this->reportQuery->usageByProject($user, null, null);
         $key = $this->projectKey($project);
 
         self::assertArrayHasKey($key, $summaries);
@@ -70,7 +75,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $this->createEntry($user, $project, '2026-05-10 09:00:00', '2026-05-10 11:00:00', true);
         $this->em->flush();
 
-        $summaries = $this->repository->aggregateByProjectForUser($user, null, null);
+        $summaries = $this->reportQuery->usageByProject($user, null, null);
         $key = $this->projectKey($project);
 
         self::assertEqualsWithDelta(0.0, $summaries[$key]->amount, 0.001);
@@ -90,7 +95,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $from = CarbonImmutable::parse('2026-05-01 00:00:00');
         $to = CarbonImmutable::parse('2026-05-31 23:59:59');
 
-        $summaries = $this->repository->aggregateByProjectForUser($user, $from, $to);
+        $summaries = $this->reportQuery->usageByProject($user, $from, $to);
         $key = $this->projectKey($project);
 
         self::assertCount(1, $summaries);
@@ -111,7 +116,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $this->createEntry($other, $project, '2026-05-10 09:00:00', '2026-05-10 15:00:00', true);
         $this->em->flush();
 
-        $summaries = $this->repository->aggregateByProjectForUser($owner, null, null);
+        $summaries = $this->reportQuery->usageByProject($owner, null, null);
         $key = $this->projectKey($project);
 
         self::assertEqualsWithDelta(2.0, $summaries[$key]->totalDuration->totalHours, 0.001);
@@ -128,7 +133,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $this->createEntry($user, $projectB, '2026-05-11 09:00:00', '2026-05-11 13:00:00', true); // 4h * 50 = 200
         $this->em->flush();
 
-        $summaries = $this->repository->aggregateByClientForUser($user, null, null);
+        $summaries = $this->reportQuery->usageByClient($user, null, null);
         $key = $this->clientKey($client);
 
         self::assertEqualsWithDelta(6.0, $summaries[$key]->totalDuration->totalHours, 0.001);
@@ -152,7 +157,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $this->createEntry($owner, $otherProject, '2026-05-10 09:00:00', '2026-05-10 13:00:00', true);
         $this->em->flush();
 
-        $summary = $this->repository->aggregateForProjectAndUser($owner, $project);
+        $summary = $this->reportQuery->usageForProject($owner, $project);
 
         self::assertEqualsWithDelta(3.0, $summary->totalDuration->totalHours, 0.001);
         self::assertEqualsWithDelta(2.0, $summary->billableDuration->totalHours, 0.001);
@@ -169,7 +174,7 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $project = $this->createProject('Idle', $client, 100.0);
         $this->em->flush();
 
-        $summary = $this->repository->aggregateForProjectAndUser($user, $project);
+        $summary = $this->reportQuery->usageForProject($user, $project);
 
         self::assertFalse($summary->hasActivity());
         self::assertEqualsWithDelta(0.0, $summary->totalDuration->totalHours, 0.001);
@@ -268,11 +273,11 @@ final class TimeEntryAggregateTest extends WorkspaceTestCase
         $entry = new TimeEntry();
         $entry->setUser($user)
             ->setProject($project)
-            ->setDateStart(CarbonImmutable::parse($start))
-            ->setDateEnd(CarbonImmutable::parse($end))
+            ->setStartedAt(CarbonImmutable::parse($start))
+            ->setEndedAt(CarbonImmutable::parse($end))
             ->setBillable($billable)
             ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setEntryType(TimeEntryType::MANUAL);
+            ->setSource(TimeEntrySource::Manual);
         $this->em->persist($entry);
 
         return $entry;

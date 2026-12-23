@@ -86,7 +86,7 @@ final class ManualTimeEntryType extends AbstractTimeEntryType
                 ]
             )
             ->add(
-                'dateStart',
+                'startedAt',
                 DateTimeType::class,
                 [
                     'widget' => 'single_text',
@@ -98,7 +98,7 @@ final class ManualTimeEntryType extends AbstractTimeEntryType
                 ]
             )
             ->add(
-                'dateEnd',
+                'endedAt',
                 DateTimeType::class,
                 [
                     'widget' => 'single_text',

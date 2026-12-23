@@ -15,6 +15,7 @@ namespace App\Tests\Entity;
 
 use App\Entity\Project;
 use App\Entity\TimeEntry;
+use App\Enum\TimeEntryStatus;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -37,14 +38,14 @@ final class TimeEntryTest extends TestCase
 
         $entry = (new TimeEntry())
             ->setProject($project)
-            ->setDateStart(CarbonImmutable::parse('2026-08-30 09:15:00'));
+            ->setStartedAt(CarbonImmutable::parse('2026-08-30 09:15:00'));
 
         self::assertSame('Acme redesign', (string) $entry);
     }
 
     public function testStringCastFallsBackToTheStartTimeWithoutADescriptionOrProject(): void
     {
-        $entry = (new TimeEntry())->setDateStart(CarbonImmutable::parse('2026-08-30 09:15:00'));
+        $entry = (new TimeEntry())->setStartedAt(CarbonImmutable::parse('2026-08-30 09:15:00'));
 
         self::assertSame('2026-08-30 09:15', (string) $entry);
     }
@@ -69,14 +70,14 @@ final class TimeEntryTest extends TestCase
     public function testDateSettersNormalisePlainDateTimesToCarbon(): void
     {
         $entry = (new TimeEntry())
-            ->setDateStart(new DateTimeImmutable('2026-08-30 09:00:00'))
-            ->setDateEnd(new DateTimeImmutable('2026-08-30 11:30:00'));
+            ->setStartedAt(new DateTimeImmutable('2026-08-30 09:00:00'))
+            ->setEndedAt(new DateTimeImmutable('2026-08-30 11:30:00'));
 
         // The form layer hands over plain DateTimeImmutable instances, but the
         // templates and UserActivity call Carbon-only methods on these values.
-        self::assertInstanceOf(CarbonImmutable::class, $entry->getDateStart());
-        self::assertInstanceOf(CarbonImmutable::class, $entry->getDateEnd());
-        self::assertTrue($entry->getDateStart()->isSameAs('Y-m-d H:i', CarbonImmutable::parse('2026-08-30 09:00:00')));
+        self::assertInstanceOf(CarbonImmutable::class, $entry->getStartedAt());
+        self::assertInstanceOf(CarbonImmutable::class, $entry->getEndedAt());
+        self::assertTrue($entry->getStartedAt()->isSameAs('Y-m-d H:i', CarbonImmutable::parse('2026-08-30 09:00:00')));
     }
 
     public function testDateSettersAcceptNull(): void
@@ -84,22 +85,79 @@ final class TimeEntryTest extends TestCase
         // The manual-entry form maps an empty datetime field to null before the
         // NotNull constraint gets a chance to report it, so the setters must not
         // blow up on the way through.
-        $entry = (new TimeEntry())->setDateStart(null)
-            ->setDateEnd(null);
+        $entry = (new TimeEntry())->setStartedAt(null)
+            ->setEndedAt(null);
 
-        self::assertNull($entry->getDateStart());
-        self::assertNull($entry->getDateEnd());
+        self::assertNull($entry->getStartedAt());
+        self::assertNull($entry->getEndedAt());
     }
 
     public function testDateSettersPreserveCarbonInstancesUnchanged(): void
     {
         $start = CarbonImmutable::parse('2026-08-30 09:00:00');
 
-        $entry = (new TimeEntry())->setDateStart($start);
+        $entry = (new TimeEntry())->setStartedAt($start);
 
-        $dateStart = $entry->getDateStart();
+        $startedAt = $entry->getStartedAt();
 
-        self::assertNotNull($dateStart);
-        self::assertTrue($start->equalTo($dateStart));
+        self::assertNotNull($startedAt);
+        self::assertTrue($start->equalTo($startedAt));
+    }
+
+    public function testTheDurationIsNullWhileTheEntryIsRunning(): void
+    {
+        $entry = (new TimeEntry())->reschedule(CarbonImmutable::parse('2026-08-30 09:00:00'), null);
+
+        self::assertSame(TimeEntryStatus::RUNNING, $entry->getStatus());
+        self::assertNull($entry->getDurationSeconds());
+        self::assertNull($entry->getDuration());
+    }
+
+    public function testCompleteStopsTheEntryAndStoresTheDurationInSeconds(): void
+    {
+        $entry = (new TimeEntry())->reschedule(CarbonImmutable::parse('2026-08-30 09:00:00'), null);
+
+        $entry->complete(CarbonImmutable::parse('2026-08-30 10:00:07'));
+
+        self::assertSame(TimeEntryStatus::COMPLETED, $entry->getStatus());
+        self::assertSame(3607, $entry->getDurationSeconds());
+        self::assertSame(3607, (int) $entry->getDuration()?->totalSeconds);
+    }
+
+    public function testRescheduleRecomputesTheDuration(): void
+    {
+        $entry = (new TimeEntry())->reschedule(
+            CarbonImmutable::parse('2026-08-30 09:00:00'),
+            CarbonImmutable::parse('2026-08-30 10:00:00'),
+        );
+        self::assertSame(3600, $entry->getDurationSeconds());
+
+        $entry->reschedule(CarbonImmutable::parse('2026-08-30 09:00:00'), CarbonImmutable::parse('2026-08-30 09:15:30'));
+
+        self::assertSame(930, $entry->getDurationSeconds());
+        self::assertSame(TimeEntryStatus::COMPLETED, $entry->getStatus());
+    }
+
+    public function testTheDateSettersKeepTheDurationInStep(): void
+    {
+        $entry = (new TimeEntry())
+            ->setStartedAt(new DateTimeImmutable('2026-08-30 09:00:00'))
+            ->setEndedAt(new DateTimeImmutable('2026-08-30 09:30:00'));
+
+        self::assertSame(1800, $entry->getDurationSeconds());
+
+        $entry->setEndedAt(null);
+
+        self::assertNull($entry->getDurationSeconds());
+    }
+
+    public function testElapsedSecondsOnlyApplyToARunningEntry(): void
+    {
+        $now = CarbonImmutable::parse('2026-08-30 09:10:00');
+        $running = (new TimeEntry())->reschedule(CarbonImmutable::parse('2026-08-30 09:00:00'), null);
+        $done = (new TimeEntry())->reschedule(CarbonImmutable::parse('2026-08-30 08:00:00'), CarbonImmutable::parse('2026-08-30 08:30:00'));
+
+        self::assertSame(600, $running->elapsedSeconds($now));
+        self::assertNull($done->elapsedSeconds($now));
     }
 }
