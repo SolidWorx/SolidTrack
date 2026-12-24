@@ -2,9 +2,10 @@ framework:
     router:
         utf8: true
 
-        # Configure how to generate URLs in non-HTTP contexts, such as CLI commands.
+        # The URL the application is served from. Links in emails (invitations, password resets,
+        # verification) are built on it, and URLs generated outside a request (CLI commands) use it.
         # See https://symfony.com/doc/current/routing.html#generating-urls-in-commands
-        #default_uri: http://localhost
+        default_uri: '%env(DEFAULT_URI)%'
 
 when@prod:
     framework:
