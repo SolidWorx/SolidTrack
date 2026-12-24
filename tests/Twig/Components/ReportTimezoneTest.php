@@ -121,7 +121,7 @@ final class ReportTimezoneTest extends WorkspaceTestCase
 
     private function newYorker(): User
     {
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
         $member->setTimezone('America/New_York');
         $this->entityManager()
             ->flush();

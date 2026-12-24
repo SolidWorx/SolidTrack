@@ -18,9 +18,11 @@
                 <time>{{ format_interval(totals.nonBillable, true) }}</time>
             </twig:StatCard>
         </div>
+        {% if is_granted('AMOUNT_VIEW') %}
         <div class="col-sm-6 col-xl-3">
             <twig:StatCard :label="'Amount'|trans">{% include 'components/_amounts.html.twig' with {amounts: totals.amounts} only %}</twig:StatCard>
         </div>
+        {% endif %}
     </div>
 
     <div class="card mb-3">
@@ -42,7 +44,7 @@
                         <th>{{ 'Name'|trans }}</th>
                         <th class="text-end">{{ 'Total'|trans }}</th>
                         <th class="text-end">{{ 'Billable'|trans }}</th>
-                        <th class="text-end">{{ 'Amount'|trans }}</th>
+                        {% if is_granted('AMOUNT_VIEW') %}<th class="text-end">{{ 'Amount'|trans }}</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -66,7 +68,7 @@
                             </td>
                             <td class="text-end font-monospace text-tabular"><time>{{ group.totalHours|number_format(2) }}h</time></td>
                             <td class="text-end font-monospace text-tabular"><time>{{ group.billableHours|number_format(2) }}h</time></td>
-                            <td class="text-end font-monospace text-tabular">{% include 'components/_amounts.html.twig' with {amounts: group.amounts} only %}</td>
+                            {% if is_granted('AMOUNT_VIEW') %}<td class="text-end font-monospace text-tabular">{% include 'components/_amounts.html.twig' with {amounts: group.amounts} only %}</td>{% endif %}
                         </tr>
                         {% for childIndex, child in group.children %}
                             <tr id="rs-g-{{ groupIndex }}-c-{{ childIndex }}">
@@ -78,12 +80,12 @@
                                 </td>
                                 <td class="text-end font-monospace text-tabular">{{ child.totalHours|number_format(2) }}h</td>
                                 <td class="text-end font-monospace text-tabular">{{ child.billableHours|number_format(2) }}h</td>
-                                <td class="text-end font-monospace text-tabular">{% include 'components/_amounts.html.twig' with {amounts: child.amounts} only %}</td>
+                                {% if is_granted('AMOUNT_VIEW') %}<td class="text-end font-monospace text-tabular">{% include 'components/_amounts.html.twig' with {amounts: child.amounts} only %}</td>{% endif %}
                             </tr>
                         {% endfor %}
                     {% else %}
                         <tr>
-                            <td colspan="4" class="text-center text-secondary py-4">
+                            <td colspan="{{ is_granted('AMOUNT_VIEW') ? 4 : 3 }}" class="text-center text-secondary py-4">
                                 {{ 'No time entries match the selected filters.'|trans }}
                             </td>
                         </tr>

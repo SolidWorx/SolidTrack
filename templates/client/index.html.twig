@@ -3,6 +3,7 @@
 {% block page_title %}{{ 'Clients'|trans }}{% endblock %}
 
 {% block page_title_actions %}
+    {% if is_granted('CLIENT_CREATE') %}
     <a href="{{ path('app_client_new') }}" class="btn btn-primary d-none d-sm-inline-flex">
         {{ ux_icon('tabler:user-plus', {class: 'icon'}) }}
         {{ 'Create new client'|trans }}
@@ -10,6 +11,7 @@
     <a href="{{ path('app_client_new') }}" class="btn btn-primary btn-icon d-sm-none" aria-label="{{ 'Create new client'|trans }}">
         {{ ux_icon('tabler:user-plus', {class: 'icon'}) }}
     </a>
+    {% endif %}
 {% endblock %}
 
 {% block content %}

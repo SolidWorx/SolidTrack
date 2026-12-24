@@ -21,6 +21,7 @@ use App\Entity\User;
 use App\Form\ProjectType;
 use App\Repository\ProjectRepository;
 use App\Repository\TimeEntryRepository;
+use App\Security\ProjectVoter;
 use App\Time\Duration;
 use LogicException;
 use SolidWorx\Platform\PlatformBundle\Controller\BaseController;
@@ -28,6 +29,7 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route(path: '/projects')]
@@ -40,12 +42,14 @@ final class ProjectController extends BaseController
     }
 
     #[Route(path: '/', name: 'app_project_index', methods: ['GET'])]
+    #[IsGranted(attribute: ProjectVoter::VIEW)]
     public function index(): Response
     {
         return $this->render('project/index.html.twig');
     }
 
     #[Route(path: '/new', name: 'app_project_new', methods: ['GET', 'POST'])]
+    #[IsGranted(attribute: ProjectVoter::CREATE)]
     public function new(Request $request, ProjectRepository $projectRepository): Response
     {
         $project = new Project();
@@ -66,6 +70,7 @@ final class ProjectController extends BaseController
     }
 
     #[Route(path: '/{id}', name: 'app_project_show', methods: ['GET'])]
+    #[IsGranted(attribute: ProjectVoter::VIEW, subject: 'project')]
     public function show(Project $project, TimeEntryRepository $timeEntryRepository, ReportQuery $reportQuery): Response
     {
         $user = $this->getUser();
@@ -87,6 +92,7 @@ final class ProjectController extends BaseController
     }
 
     #[Route(path: '/{id}/edit', name: 'app_project_edit', methods: ['GET', 'POST'])]
+    #[IsGranted(attribute: ProjectVoter::EDIT, subject: 'project')]
     public function edit(Request $request, Project $project, ProjectRepository $projectRepository): Response
     {
         $form = $this->createForm(ProjectType::class, $project);
@@ -105,6 +111,7 @@ final class ProjectController extends BaseController
     }
 
     #[Route(path: '/{id}/archive', name: 'app_project_archive', methods: ['POST'])]
+    #[IsGranted(attribute: ProjectVoter::ARCHIVE, subject: 'project')]
     public function archive(Request $request, Project $project): RedirectResponse
     {
         if ($this->isCsrfTokenValid('archive' . $project->getId(), $request->getPayload()->getString('_token'))) {
@@ -116,6 +123,7 @@ final class ProjectController extends BaseController
     }
 
     #[Route(path: '/{id}/restore', name: 'app_project_restore', methods: ['POST'])]
+    #[IsGranted(attribute: ProjectVoter::ARCHIVE, subject: 'project')]
     public function restore(Request $request, Project $project): RedirectResponse
     {
         if ($this->isCsrfTokenValid('restore' . $project->getId(), $request->getPayload()->getString('_token'))) {
@@ -131,6 +139,7 @@ final class ProjectController extends BaseController
     }
 
     #[Route(path: '/{id}/delete', name: 'app_project_delete', methods: ['POST'])]
+    #[IsGranted(attribute: ProjectVoter::DELETE, subject: 'project')]
     public function delete(Request $request, Project $project): RedirectResponse
     {
         if ($this->isCsrfTokenValid('delete' . $project->getId(), $request->getPayload()->getString('_token'))) {

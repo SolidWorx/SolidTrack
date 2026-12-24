@@ -124,6 +124,18 @@ class WorkspaceSettings implements TenantAwareInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $defaultBillable = true;
 
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $membersSeeOwnAmounts = false;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $managersSeeRates = true;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $membersCreateTags = true;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $managersHandOff = false;
+
     public function __construct()
     {
         $this->rounding = new RoundingPolicy();
@@ -349,6 +361,54 @@ class WorkspaceSettings implements TenantAwareInterface
     public function setDefaultBillable(bool $defaultBillable): static
     {
         $this->defaultBillable = $defaultBillable;
+
+        return $this;
+    }
+
+    public function canMembersSeeOwnAmounts(): bool
+    {
+        return $this->membersSeeOwnAmounts;
+    }
+
+    public function setMembersSeeOwnAmounts(bool $value): static
+    {
+        $this->membersSeeOwnAmounts = $value;
+
+        return $this;
+    }
+
+    public function canManagersSeeRates(): bool
+    {
+        return $this->managersSeeRates;
+    }
+
+    public function setManagersSeeRates(bool $value): static
+    {
+        $this->managersSeeRates = $value;
+
+        return $this;
+    }
+
+    public function canMembersCreateTags(): bool
+    {
+        return $this->membersCreateTags;
+    }
+
+    public function setMembersCreateTags(bool $value): static
+    {
+        $this->membersCreateTags = $value;
+
+        return $this;
+    }
+
+    public function canManagersHandOff(): bool
+    {
+        return $this->managersHandOff;
+    }
+
+    public function setManagersHandOff(bool $value): static
+    {
+        $this->managersHandOff = $value;
 
         return $this;
     }

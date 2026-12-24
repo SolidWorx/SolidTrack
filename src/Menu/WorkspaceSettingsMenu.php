@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Menu;
 
+use App\Security\WorkspaceVoter;
 use Knp\Menu\ItemInterface;
 use SolidWorx\Platform\PlatformBundle\Attributes\Menu\MenuBuilder;
 use SolidWorx\Platform\PlatformBundle\Menu\Options;
@@ -33,12 +34,11 @@ final readonly class WorkspaceSettingsMenu
     #[MenuBuilder(name: self::NAME)]
     public function build(ItemInterface $menu): void
     {
-        if (! $this->authorization->isGranted('TENANT_ROLE_ADMIN')) {
+        if (! $this->authorization->isGranted(WorkspaceVoter::SETTINGS)) {
             return;
         }
 
         $menu->addChild('Workspace', Options::create()->route('app_workspace_settings')->icon('building')->build());
-        $menu->addChild('Member profiles', Options::create()->route('app_member_profile_index')->icon('id')->build());
-        $menu->addChild('Roles and invitations', Options::create()->route('solidworx_platform_tenant_members')->icon('users')->build());
+        $menu->addChild('Members', Options::create()->route('app_member_profile_index')->icon('users')->build());
     }
 }

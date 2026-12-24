@@ -45,7 +45,7 @@ final class ProjectRateFormTest extends WorkspaceTestCase
     {
         $this->browser = static::createClient();
         $this->workspace = $this->createWorkspace('Acme Workspace');
-        $this->member = $this->createMember($this->workspace);
+        $this->member = $this->createMember($this->workspace, workspaceRole: 'owner');
         $this->loginAs($this->browser, $this->member);
 
         // The first request runs on the test's own container, whose entity manager still holds everything

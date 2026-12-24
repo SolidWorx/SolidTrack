@@ -17,8 +17,10 @@ use App\Domain\Time\PeriodIntent;
 use App\Domain\Time\TimeContext;
 use Symfony\Bridge\Twig\Attribute\Template;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route(path: '/dashboard', name: 'dashboard')]
+#[IsGranted(attribute: 'TENANT_ROLE_MEMBER')]
 final readonly class Dashboard
 {
     public function __construct(

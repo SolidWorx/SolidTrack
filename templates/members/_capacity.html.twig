@@ -1,0 +1,4 @@
+{% if manager %}
+    {% set profile = member_profile(membership) %}
+    {{ profile ? profile.capacitySecondsPerWeek|duration : '—' }}
+{% endif %}

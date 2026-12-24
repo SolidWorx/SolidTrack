@@ -33,7 +33,7 @@ final class ProjectShowPageTest extends WorkspaceTestCase
         $em = $this->entityManager();
         $workspace = $this->createWorkspace();
 
-        $user = $this->createMember($workspace);
+        $user = $this->createMember($workspace, workspaceRole: 'owner');
 
         $project = null;
         $this->inWorkspace($workspace, function () use ($em, $user, &$project): void {

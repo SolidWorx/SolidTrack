@@ -49,7 +49,7 @@ final class TenantIsolationTest extends WorkspaceTestCase
         $em = $this->entityManager();
 
         $this->workspace = $this->createWorkspace('Acme Workspace');
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
 
         $this->client = new Client();
         $this->project = new Project();

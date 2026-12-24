@@ -144,6 +144,27 @@ final class TimeEntryRepository extends EntityRepository
     }
 
     /**
+     * When the user's most recent completed entry started, or null when they have none.
+     */
+    public function lastEntryStartedAt(User $user): ?CarbonImmutable
+    {
+        $latest = $this->createQueryBuilder('t')
+            ->select('MAX(t.startedAt)')
+            ->where('t.status = :status')
+            ->andWhere('t.user = :user')
+            ->setParameter('status', TimeEntryStatus::COMPLETED)
+            ->setParameter('user', $user->getId(), UlidType::NAME)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return match (true) {
+            $latest instanceof DateTimeInterface => CarbonImmutable::instance($latest),
+            is_string($latest) && $latest !== '' => CarbonImmutable::parse($latest, 'UTC'),
+            default => null,
+        };
+    }
+
+    /**
      * @return iterable<TimeEntry>
      */
     public function findCompleteTrackersForUser(User $user, int $limit = 8): iterable

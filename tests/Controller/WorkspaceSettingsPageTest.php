@@ -23,6 +23,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantManager;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
+use Symfony\Component\DomCrawler\Form;
 
 #[CoversClass(WorkspaceSettingsController::class)]
 final class WorkspaceSettingsPageTest extends WorkspaceTestCase
@@ -109,6 +111,43 @@ final class WorkspaceSettingsPageTest extends WorkspaceTestCase
         self::assertSame('Africa/Johannesburg', $tenant->getTimezone());
     }
 
+    public function testThePermissionTogglesStartAtTheirDefaultsAndAreSaved(): void
+    {
+        $browser = static::createClient();
+        $workspace = $this->createWorkspace();
+        $this->loginAs($browser, $this->createMember($workspace, workspaceRole: 'owner'));
+
+        $settings = $this->settingsOf($workspace);
+        self::assertFalse($settings->canMembersSeeOwnAmounts());
+        self::assertTrue($settings->canManagersSeeRates());
+        self::assertTrue($settings->canMembersCreateTags());
+        self::assertFalse($settings->canManagersHandOff());
+
+        $browser->request('GET', '/settings/workspace');
+        self::assertSelectorTextContains('body', 'Members can see amounts on their own entries');
+        self::assertSelectorTextContains('body', 'Managers can see rates on the projects they manage');
+        self::assertSelectorTextContains('body', 'Members can create tags');
+        self::assertSelectorTextContains('body', 'Managers can hand off to SolidInvoice');
+
+        $form = $browser->getCrawler()
+            ->selectButton('Save')
+            ->form();
+        $this->checkbox($form, 'membersSeeOwnAmounts')->tick();
+        $this->checkbox($form, 'managersSeeRates')->untick();
+        $this->checkbox($form, 'membersCreateTags')->untick();
+        $this->checkbox($form, 'managersHandOff')->tick();
+        $browser->submit($form);
+        self::assertResponseRedirects('/settings/workspace');
+
+        $this->entityManager()
+            ->clear();
+        $settings = $this->settingsOf($workspace);
+        self::assertTrue($settings->canMembersSeeOwnAmounts());
+        self::assertFalse($settings->canManagersSeeRates());
+        self::assertFalse($settings->canMembersCreateTags());
+        self::assertTrue($settings->canManagersHandOff());
+    }
+
     public function testInvalidValuesAreRefusedAndNothingIsSaved(): void
     {
         $browser = static::createClient();
@@ -152,6 +191,14 @@ final class WorkspaceSettingsPageTest extends WorkspaceTestCase
         self::assertSame('USD', $this->settingsOf($workspaceA)->getCurrency());
         self::assertSame('GBP', $this->settingsOf($workspaceB)->getCurrency());
         self::assertSame('A', $this->entityManager()->find(Tenant::class, $workspaceA->getId())?->getName());
+    }
+
+    private function checkbox(Form $form, string $name): ChoiceFormField
+    {
+        $field = $form['workspace_settings[' . $name . ']'];
+        self::assertInstanceOf(ChoiceFormField::class, $field);
+
+        return $field;
     }
 
     private function settingsOf(Tenant $workspace): WorkspaceSettings
