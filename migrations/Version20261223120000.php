@@ -54,8 +54,11 @@ final class Version20261223120000 extends AbstractMigration
     #[Override]
     public function up(Schema $schema): void
     {
-        $schema->getTable(Project::TABLE_NAME)
-            ->addColumn('rate_minor', Types::BIGINT, ['notnull' => false]);
+        $table = $schema->getTable(Project::TABLE_NAME);
+        if (!$table->hasColumn('rate_minor')) {
+            $table
+                ->addColumn('rate_minor', Types::BIGINT, ['notnull' => false]);
+        }
     }
 
     #[Override]
@@ -102,7 +105,7 @@ final class Version20261223120000 extends AbstractMigration
 
         do {
             $rows = $this->connection->createQueryBuilder()
-                ->select('p.id', 'p.' . $from . ' AS stored', 'c.currency')
+                ->select('p.id', 'p.' . $from . ' AS `stored`', 'c.currency')
                 ->from(Project::TABLE_NAME, 'p')
                 ->leftJoin('p', Client::TABLE_NAME, 'c', 'c.id = p.client_id')
                 ->where('p.' . $from . ' IS NOT NULL')
@@ -114,9 +117,10 @@ final class Version20261223120000 extends AbstractMigration
             $stored = 0;
             foreach ($rows as $row) {
                 $currency = is_string($row['currency']) ? $row['currency'] : null;
-                $stored += (int) $this->connection->executeStatement(
-                    'UPDATE ' . Project::TABLE_NAME . ' SET ' . $to . ' = ? WHERE id = ?',
-                    [$convert($row['stored'], $currency), $this->id($idType, $platform, $row['id'])],
+                $stored += (int) $this->connection->update(
+                    Project::TABLE_NAME,
+                    [$to => $convert($row['stored'], $currency)],
+                    ['id' => $this->id($idType, $platform, $row['id'])],
                     [$toType, UlidType::NAME],
                 );
             }
