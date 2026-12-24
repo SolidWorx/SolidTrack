@@ -105,7 +105,7 @@ final class Version20261223120000 extends AbstractMigration
 
         do {
             $rows = $this->connection->createQueryBuilder()
-                ->select('p.id', 'p.' . $from . ' AS `stored`', 'c.currency')
+                ->select('p.id', 'p.' . $from . ' AS store', 'c.currency')
                 ->from(Project::TABLE_NAME, 'p')
                 ->leftJoin('p', Client::TABLE_NAME, 'c', 'c.id = p.client_id')
                 ->where('p.' . $from . ' IS NOT NULL')
@@ -119,7 +119,7 @@ final class Version20261223120000 extends AbstractMigration
                 $currency = is_string($row['currency']) ? $row['currency'] : null;
                 $stored += (int) $this->connection->update(
                     Project::TABLE_NAME,
-                    [$to => $convert($row['stored'], $currency)],
+                    [$to => $convert($row['store'], $currency)],
                     ['id' => $this->id($idType, $platform, $row['id'])],
                     [$toType, UlidType::NAME],
                 );
