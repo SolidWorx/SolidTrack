@@ -18,6 +18,8 @@ use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Entity\WorkspaceSettings;
+use App\Enum\OverlapPolicy;
 use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
 use App\Form\AbstractTimeEntryType;
@@ -29,6 +31,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use Symfony\Component\Form\FormErrorIterator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -150,6 +153,64 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
 
         $this->expectException(UnprocessableEntityHttpException::class);
         $this->component->save();
+    }
+
+    public function testSaveGoesThroughTheWorkspacesEntryRules(): void
+    {
+        $user = $this->createMember($this->workspace);
+        $this->workspaceSettings()
+            ->setPolicyMinSeconds(3600);
+        $this->em->flush();
+
+        $this->authenticate($user);
+        $this->component->formValues = $this->formValues([
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T09:30',
+        ]);
+
+        try {
+            $this->component->save();
+            self::fail('An entry shorter than the workspace minimum must be refused.');
+        } catch (UnprocessableEntityHttpException $exception) {
+            self::assertSame('This workspace does not accept entries shorter than 1:00.', $exception->getMessage());
+        }
+
+        self::assertSame([], $this->repository->findBy(['user' => $user]));
+        $errors = $this->component->getFormView()['endedAt']->vars['errors'];
+        self::assertInstanceOf(FormErrorIterator::class, $errors);
+        self::assertStringContainsString('This workspace does not accept entries shorter than 1:00.', (string) $errors);
+    }
+
+    public function testSaveIsRefusedWhenItOverlapsAndTheWorkspaceBlocksOverlaps(): void
+    {
+        $user = $this->createMember($this->workspace);
+        $this->workspaceSettings()
+            ->setPolicyOverlap(OverlapPolicy::Block);
+        $this->em->flush();
+
+        $this->authenticate($user);
+        $this->component->formValues = $this->formValues([
+            'description' => 'First',
+            'startedAt' => '2026-09-01T09:00',
+            'endedAt' => '2026-09-01T10:00',
+        ]);
+        $this->component->save();
+
+        $component = self::getContainer()->get(ManualTimeEntry::class);
+        \assert($component instanceof ManualTimeEntry);
+        $component->formValues = $this->formValues([
+            'startedAt' => '2026-09-01T09:30',
+            'endedAt' => '2026-09-01T10:30',
+        ]);
+
+        try {
+            $component->save();
+            self::fail('An overlapping entry must be refused.');
+        } catch (UnprocessableEntityHttpException $exception) {
+            self::assertSame('This entry overlaps "First".', $exception->getMessage());
+        }
+
+        self::assertCount(1, $this->repository->findBy(['user' => $user]));
     }
 
     public function testSaveCapturesAnEntryWithoutAProjectOrDescription(): void
@@ -354,6 +415,15 @@ final class ManualTimeEntryTest extends WorkspaceTestCase
             'endedAt' => '',
             '_token' => $csrf->getToken(AbstractTimeEntryType::CSRF_TOKEN_ID)->getValue(),
         ], $overrides);
+    }
+
+    private function workspaceSettings(): WorkspaceSettings
+    {
+        $settings = $this->em->getRepository(WorkspaceSettings::class)
+            ->findOneBy([]);
+        self::assertInstanceOf(WorkspaceSettings::class, $settings);
+
+        return $settings;
     }
 
     private function authenticate(User $user): void

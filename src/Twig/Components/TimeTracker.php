@@ -13,19 +13,19 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
-use App\Domain\TimeTracking\TimerService;
+use App\Domain\TimeTracking\EntryRejected;
+use App\Domain\TimeTracking\TimeTracker as Timer;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Form\TimeTrackerType;
 use App\Repository\TimeEntryRepository;
-use Carbon\CarbonImmutable;
 use LogicException;
 use Override;
-use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Uid\Ulid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveAction;
 use Symfony\UX\LiveComponent\Attribute\LiveProp;
@@ -40,6 +40,7 @@ final class TimeTracker extends AbstractController
     use DefaultActionTrait;
     use ComponentWithFormTrait;
     use ComponentToolsTrait;
+    use ShowsEntryViolations;
 
     /**
      * The currently running tracker (or null when nothing is being tracked).
@@ -53,9 +54,9 @@ final class TimeTracker extends AbstractController
 
     public function __construct(
         private readonly TimeEntryRepository $timeEntryRepository,
-        private readonly TimerService $timerService,
-        private readonly ClockInterface $clock,
+        private readonly Timer $timer,
         private readonly Security $security,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -87,7 +88,11 @@ final class TimeTracker extends AbstractController
             return;
         }
 
-        $this->timeEntryRepository->save($this->entry);
+        try {
+            $this->timer->update($this->entry);
+        } catch (EntryRejected) {
+            // Not saved; the rules are shown when the timer stops.
+        }
     }
 
     #[LiveAction]
@@ -102,7 +107,12 @@ final class TimeTracker extends AbstractController
         /** @var TimeEntry $entry */
         $entry = $this->getForm()
             ->getData();
-        $this->timerService->start($entry, $this->currentUser(), $this->clock->now());
+        try {
+            $this->timer->start($this->currentUser(), $entry);
+        } catch (EntryRejected $rejected) {
+            $this->showViolations($rejected, $this->translator);
+        }
+
         $this->entry = $entry;
     }
 
@@ -118,9 +128,11 @@ final class TimeTracker extends AbstractController
         // The form is bound to $entry, so it mutates that same instance in place.
         $this->submitForm();
 
-        $entry->complete(CarbonImmutable::instance($this->clock->now()));
-
-        $this->timeEntryRepository->save($entry);
+        try {
+            $this->timer->stop($this->currentUser());
+        } catch (EntryRejected $rejected) {
+            $this->showViolations($rejected, $this->translator);
+        }
 
         $this->entry = null;
         $this->resetForm();
