@@ -60,6 +60,8 @@ docker compose port database 5432   # shows the host port to put in DATABASE_URL
 
 Example URLs for each supported database are in `.env`.
 
+Set `DEFAULT_URI` in `.env.local` to the URL the app is served from (for example `https://time.example.com`). Links in emails, such as invitations, are built on it. It defaults to `http://localhost`.
+
 ### 4. Run migrations and create a user
 
 ```bash
@@ -152,7 +154,7 @@ Standard Symfony environment variables (database URL, mailer DSN, app secret, et
 
 ## Project structure
 
-```
+```text
 src/
 ├── ApiResource/    # API Platform resource definitions
 ├── Command/        # Console commands (extend Platform\Console\Command)
@@ -182,7 +184,8 @@ vendor/bin/phpunit --filter SomeTest
 vendor/bin/phpunit tests/Path/To/SomeTest.php
 ```
 
-Run the migrations against the test database first (`bin/console --env=test doctrine:migrations:migrate`). Tests that need a workspace extend `App\Tests\Support\WorkspaceTestCase`. They run inside a rolled-back transaction via [`dama/doctrine-test-bundle`](https://github.com/dmaicher/doctrine-test-bundle), so each test sees a clean database. New test classes must declare `#[CoversClass]` (enforced by `requireCoverageMetadata="true"` in `phpunit.xml.dist`).
+Run the migrations against the test database first (`bin/console --env=test doctrine:migrations:migrate`). Tests that need a workspace extend `App\Tests\Support\WorkspaceTestCase`. They run inside a rolled-back transaction via [`dama/doctrine-test-bundle`](https://github.com/dmaicher/doctrine-test-bundle), so each test sees a clean database.
+New test classes must declare `#[CoversClass]` (enforced by `requireCoverageMetadata="true"` in `phpunit.xml.dist`).
 
 ## Contributing
 
