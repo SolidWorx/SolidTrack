@@ -13,16 +13,14 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
-use App\Domain\Archive\ArchiveException;
 use App\Domain\Time\TimeContext;
+use App\Domain\TimeTracking\EntryRejected;
+use App\Domain\TimeTracking\EntryService;
 use App\Entity\Project;
 use App\Entity\TimeEntry;
 use App\Entity\User;
-use App\Enum\TimeEntrySource;
-use App\Enum\TimeEntryStatus;
 use App\Form\ManualTimeEntryType;
 use App\Repository\ProjectRepository;
-use App\Repository\TimeEntryRepository;
 use App\Time\Duration;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
@@ -55,6 +53,7 @@ final class ManualTimeEntry extends AbstractController
 {
     use DefaultActionTrait;
     use ComponentWithFormTrait;
+    use ShowsEntryViolations;
 
     /**
      * Where to send the browser after a successful save. Not writable, so Live's
@@ -64,7 +63,7 @@ final class ManualTimeEntry extends AbstractController
     public ?string $returnUrl = null;
 
     public function __construct(
-        private readonly TimeEntryRepository $timeEntryRepository,
+        private readonly EntryService $entries,
         private readonly ProjectRepository $projectRepository,
         private readonly Security $security,
         private readonly TranslatorInterface $translator,
@@ -169,17 +168,12 @@ final class ManualTimeEntry extends AbstractController
         /** @var TimeEntry $entry */
         $entry = $this->getForm()
             ->getData();
-        $archived = $entry->archivedItemNames();
-        if ($archived !== []) {
-            throw ArchiveException::archivedItems($archived);
+
+        try {
+            $this->entries->create($entry, $user);
+        } catch (EntryRejected $rejected) {
+            $this->showViolations($rejected, $this->translator);
         }
-
-        $entry
-            ->setUser($user)
-            ->setStatus(TimeEntryStatus::COMPLETED)
-            ->setSource(TimeEntrySource::Manual);
-
-        $this->timeEntryRepository->save($entry);
 
         $this->addFlash(
             'success',

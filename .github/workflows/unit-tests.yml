@@ -136,3 +136,22 @@ jobs:
           composer global require --prefer-dist --no-interaction --no-progress --ansi php-coveralls/php-coveralls
           export PATH="$PATH:$HOME/.composer/vendor/bin"
           php-coveralls --coverage_clover=build/logs/clover.xml -v
+
+  javascript:
+    name: JavaScript
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      # Node 24 runs the TypeScript tests without a build step.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run JavaScript tests
+        run: npm run test:js

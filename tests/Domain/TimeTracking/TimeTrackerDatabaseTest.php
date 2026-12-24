@@ -13,8 +13,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Domain\TimeTracking;
 
-use App\Domain\Archive\ArchiveException;
-use App\Domain\TimeTracking\TimerService;
+use App\Domain\TimeTracking\DoctrineTimeEntryStore;
+use App\Domain\TimeTracking\EntryPolicy;
+use App\Domain\TimeTracking\EntryRejected;
+use App\Domain\TimeTracking\TimeEntryStore;
+use App\Domain\TimeTracking\TimeTracker;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntrySource;
@@ -25,9 +28,12 @@ use App\Tests\Support\WorkspaceTestCase;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
-#[CoversClass(TimerService::class)]
-final class TimerServiceTest extends WorkspaceTestCase
+#[CoversClass(TimeTracker::class)]
+#[CoversClass(DoctrineTimeEntryStore::class)]
+final class TimeTrackerDatabaseTest extends WorkspaceTestCase
 {
     use CreatesWorkspaceData;
 
@@ -46,8 +52,8 @@ final class TimerServiceTest extends WorkspaceTestCase
             $entry = new TimeEntry();
             $entry->setDescription('Fresh start');
 
-            return $this->service()
-                ->start($entry, $member, $now);
+            return $this->service($now)
+                ->start($member, $entry)->stopped;
         });
 
         self::assertNotInstanceOf(TimeEntry::class, $stopped);
@@ -67,10 +73,10 @@ final class TimerServiceTest extends WorkspaceTestCase
         $this->entityManager()
             ->flush();
 
-        $this->expectException(ArchiveException::class);
+        $this->expectException(EntryRejected::class);
 
-        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service()
-            ->start((new TimeEntry())->setProject($project), $member, CarbonImmutable::now()));
+        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service(CarbonImmutable::now())
+            ->start($member, (new TimeEntry())->setProject($project))->stopped);
     }
 
     public function testATimerCannotStartWithAnArchivedTag(): void
@@ -82,10 +88,10 @@ final class TimerServiceTest extends WorkspaceTestCase
         $this->entityManager()
             ->flush();
 
-        $this->expectException(ArchiveException::class);
+        $this->expectException(EntryRejected::class);
 
-        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service()
-            ->start((new TimeEntry())->addTag($tag), $member, CarbonImmutable::now()));
+        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service(CarbonImmutable::now())
+            ->start($member, (new TimeEntry())->addTag($tag))->stopped);
     }
 
     public function testStartingATimerStopsTheOneThatIsRunning(): void
@@ -99,8 +105,8 @@ final class TimerServiceTest extends WorkspaceTestCase
             $entry = new TimeEntry();
             $entry->setDescription('Next task');
 
-            return $this->service()
-                ->start($entry, $member, $now);
+            return $this->service($now)
+                ->start($member, $entry)->stopped;
         });
 
         self::assertInstanceOf(TimeEntry::class, $stopped);
@@ -117,7 +123,7 @@ final class TimerServiceTest extends WorkspaceTestCase
         $colleague = $this->createMember($workspace);
         $colleaguesTimer = $this->createRunningEntryIn($workspace, $colleague);
 
-        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service()->start(new TimeEntry(), $member, CarbonImmutable::now()));
+        $this->inWorkspace($workspace, fn (): ?TimeEntry => $this->service(CarbonImmutable::now())->start($member, new TimeEntry())->stopped);
 
         self::assertSame(
             $colleaguesTimer->getId()?->toRfc4122(),
@@ -126,12 +132,18 @@ final class TimerServiceTest extends WorkspaceTestCase
         );
     }
 
-    private function service(): TimerService
+    private function service(CarbonImmutable $now): TimeTracker
     {
-        $service = static::getContainer()->get(TimerService::class);
-        \assert($service instanceof TimerService);
+        $container = static::getContainer();
+        $store = $container->get(TimeEntryStore::class);
+        $policy = $container->get(EntryPolicy::class);
+        \assert($store instanceof TimeEntryStore && $policy instanceof EntryPolicy);
 
-        return $service;
+        $authorization = self::createStub(AuthorizationCheckerInterface::class);
+        $authorization->method('isGranted')
+            ->willReturn(true);
+
+        return new TimeTracker($store, $policy, $authorization, new MockClock($now));
     }
 
     private function running(Tenant $workspace, User $member): TimeEntry

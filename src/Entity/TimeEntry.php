@@ -49,7 +49,7 @@ class TimeEntry implements Stringable, TenantAwareInterface
     #[ORM\Column(type: UlidType::NAME)]
     #[ORM\GeneratedValue(strategy: 'CUSTOM')]
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
-    private Ulid $id;
+    private ?Ulid $id = null;
 
     #[ORM\ManyToOne(inversedBy: 'timeEntries')]
     #[ORM\JoinColumn(onDelete: 'RESTRICT')]
@@ -176,6 +176,26 @@ class TimeEntry implements Stringable, TenantAwareInterface
         $this->syncDuration();
 
         return $this;
+    }
+
+    /**
+     * A new, unsaved entry with this one's project, description, tags, billable flag, user and
+     * source, and no times.
+     */
+    public function copyDetails(): self
+    {
+        $copy = new self();
+        $copy->project = $this->project;
+        $copy->description = $this->description;
+        $copy->billable = $this->billable;
+        $copy->user = $this->user;
+        $copy->source = $this->source;
+
+        foreach ($this->tags as $tag) {
+            $copy->addTag($tag);
+        }
+
+        return $copy;
     }
 
     public function getDurationSeconds(): ?int

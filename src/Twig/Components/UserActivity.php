@@ -13,17 +13,17 @@ declare(strict_types=1);
 
 namespace App\Twig\Components;
 
-use App\Domain\Archive\ArchiveException;
 use App\Domain\Time\PeriodIntent;
 use App\Domain\Time\TimeContext;
-use App\Domain\TimeTracking\TimerService;
+use App\Domain\TimeTracking\EntryRejected;
+use App\Domain\TimeTracking\EntryService;
+use App\Domain\TimeTracking\TimeTracker as Timer;
+use App\Domain\TimeTracking\Violation;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Repository\TimeEntryRepository;
-use App\Security\TimeEntryVoter;
 use Carbon\CarbonInterval;
 use LogicException;
-use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -43,9 +43,9 @@ final class UserActivity extends AbstractController
 
     public function __construct(
         private readonly TimeEntryRepository $timeEntryRepository,
-        private readonly TimerService $timerService,
+        private readonly Timer $timer,
+        private readonly EntryService $entries,
         private readonly TranslatorInterface $translator,
-        private readonly ClockInterface $clock,
         private readonly TimeContext $timeContext,
     ) {
     }
@@ -91,19 +91,31 @@ final class UserActivity extends AbstractController
     #[LiveAction]
     public function removeItem(#[LiveArg(name: 'id')] TimeEntry $entry): void
     {
-        $this->denyAccessUnlessGranted(TimeEntryVoter::EDIT, $entry);
+        try {
+            $this->entries->delete($entry);
+        } catch (EntryRejected $rejected) {
+            $this->addFlash('danger', $this->violationText($rejected));
 
-        $this->timeEntryRepository->remove($entry);
+            return;
+        }
+
         $this->emit('entry-updated');
     }
 
     #[LiveAction]
     public function toggleBillable(#[LiveArg(name: 'id')] TimeEntry $entry): void
     {
-        $this->denyAccessUnlessGranted(TimeEntryVoter::EDIT, $entry);
-
         $entry->setBillable(! $entry->isBillable());
-        $this->timeEntryRepository->save($entry);
+
+        try {
+            $this->entries->update($entry);
+        } catch (EntryRejected $rejected) {
+            $entry->setBillable(! $entry->isBillable());
+            $this->addFlash('danger', $this->violationText($rejected));
+
+            return;
+        }
+
         $this->emit('entry-updated');
     }
 
@@ -123,25 +135,18 @@ final class UserActivity extends AbstractController
     #[LiveAction]
     public function resumeEntry(#[LiveArg(name: 'id')] TimeEntry $entry): RedirectResponse
     {
-        $this->denyAccessUnlessGranted(TimeEntryVoter::VIEW, $entry);
-
-        $resumed = new TimeEntry();
-        $resumed
-            ->setProject($entry->getProject())
-            ->setDescription($entry->getDescription())
-            ->setBillable($entry->isBillable());
-
-        foreach ($entry->getTags() as $tag) {
-            $resumed->addTag($tag);
-        }
-
         try {
-            $running = $this->timerService->start($resumed, $this->currentUser(), $this->clock->now());
-        } catch (ArchiveException) {
-            $this->addFlash('danger', $this->translator->trans('This entry is on an archived project, client or tag. Restore it before you track time on it.'));
+            $outcome = $this->timer->continue($entry, $this->currentUser());
+        } catch (EntryRejected $rejected) {
+            $this->addFlash('danger', $rejected->result->has(Violation::ARCHIVED_ITEM)
+                ? $this->translator->trans('This entry is on an archived project, client or tag. Restore it before you track time on it.')
+                : $this->violationText($rejected));
 
             return $this->redirectToRoute('dashboard');
         }
+
+        $resumed = $outcome->entry;
+        $running = $outcome->stopped;
 
         // Rendered by the layout's flash block as a Tabler alert, which is what
         // announces the state change to screen readers after the redirect.
@@ -153,6 +158,11 @@ final class UserActivity extends AbstractController
         );
 
         return $this->redirectToRoute('dashboard');
+    }
+
+    private function violationText(EntryRejected $rejected): string
+    {
+        return implode(' ', array_map(fn (Violation $violation): string => $violation->trans($this->translator), $rejected->errors()));
     }
 
     private function currentUser(): User
