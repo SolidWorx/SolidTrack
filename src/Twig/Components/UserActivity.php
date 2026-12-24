@@ -20,6 +20,7 @@ use App\Domain\TimeTracking\TimerService;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Repository\TimeEntryRepository;
+use App\Security\TimeEntryVoter;
 use Carbon\CarbonInterval;
 use LogicException;
 use Psr\Clock\ClockInterface;
@@ -90,7 +91,7 @@ final class UserActivity extends AbstractController
     #[LiveAction]
     public function removeItem(#[LiveArg(name: 'id')] TimeEntry $entry): void
     {
-        $this->assertOwnedByCurrentUser($entry);
+        $this->denyAccessUnlessGranted(TimeEntryVoter::EDIT, $entry);
 
         $this->timeEntryRepository->remove($entry);
         $this->emit('entry-updated');
@@ -99,7 +100,7 @@ final class UserActivity extends AbstractController
     #[LiveAction]
     public function toggleBillable(#[LiveArg(name: 'id')] TimeEntry $entry): void
     {
-        $this->assertOwnedByCurrentUser($entry);
+        $this->denyAccessUnlessGranted(TimeEntryVoter::EDIT, $entry);
 
         $entry->setBillable(! $entry->isBillable());
         $this->timeEntryRepository->save($entry);
@@ -122,7 +123,7 @@ final class UserActivity extends AbstractController
     #[LiveAction]
     public function resumeEntry(#[LiveArg(name: 'id')] TimeEntry $entry): RedirectResponse
     {
-        $this->assertOwnedByCurrentUser($entry);
+        $this->denyAccessUnlessGranted(TimeEntryVoter::VIEW, $entry);
 
         $resumed = new TimeEntry();
         $resumed
@@ -152,13 +153,6 @@ final class UserActivity extends AbstractController
         );
 
         return $this->redirectToRoute('dashboard');
-    }
-
-    private function assertOwnedByCurrentUser(TimeEntry $entry): void
-    {
-        if ($entry->getUser()?->getId()->equals($this->currentUser()->getId()) !== true) {
-            throw $this->createAccessDeniedException('This time entry belongs to another user.');
-        }
     }
 
     private function currentUser(): User

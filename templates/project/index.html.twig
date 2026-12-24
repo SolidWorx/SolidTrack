@@ -3,6 +3,7 @@
 {% block page_title %}{{ 'Projects'|trans }}{% endblock %}
 
 {% block page_title_actions %}
+    {% if is_granted('PROJECT_CREATE') %}
     <a href="{{ path('app_project_new') }}" class="btn btn-primary d-none d-sm-inline-flex">
         {{ ux_icon('tabler:text-plus', {class: 'icon'}) }}
         {{ 'Create new project'|trans }}
@@ -10,6 +11,7 @@
     <a href="{{ path('app_project_new') }}" class="btn btn-primary btn-icon d-sm-none" aria-label="{{ 'Create new project'|trans }}">
         {{ ux_icon('tabler:plus', {class: 'icon'}) }}
     </a>
+    {% endif %}
 {% endblock %}
 
 {% block content %}

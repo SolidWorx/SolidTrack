@@ -1,0 +1,6 @@
+{% if manager %}
+    {% set profile = member_profile(membership) %}
+    {% if profile %}
+        <a class="dropdown-item" href="{{ path('app_member_profile_edit', {id: profile.id}) }}">{{ 'Edit profile'|trans }}</a>
+    {% endif %}
+{% endif %}

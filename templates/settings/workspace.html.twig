@@ -22,6 +22,17 @@
     </div>
 
     <div class="card mb-4">
+        <div class="card-header"><h3 class="card-title">{{ 'Permissions'|trans }}</h3></div>
+        <div class="card-body">
+            <p class="text-secondary">{{ 'Owners and admins always see every rate and amount. These switches tune what everyone else can do.'|trans }}</p>
+            {{ form_row(form.membersSeeOwnAmounts) }}
+            {{ form_row(form.managersSeeRates) }}
+            {{ form_row(form.membersCreateTags) }}
+            {{ form_row(form.managersHandOff) }}
+        </div>
+    </div>
+
+    <div class="card mb-4">
         <div class="card-header"><h3 class="card-title">{{ 'Time entry policies'|trans }}</h3></div>
         <div class="card-body">
             <p class="text-secondary">{{ 'Saved now, but not enforced yet.'|trans }}</p>
@@ -62,7 +73,7 @@
     </div>
     {{ form_end(form) }}
 
-    {% if is_tenant_role('owner') %}
+    {% if is_granted('WORKSPACE_TRANSFER_OWNERSHIP') %}
         <twig:Ui:Card title="{{ 'Danger zone'|trans }}" icon="tabler:alert-triangle">
             <twig:block name="body">
                 <div class="list-group list-group-flush">

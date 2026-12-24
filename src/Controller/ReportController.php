@@ -14,11 +14,14 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Report\ReportType;
+use App\Security\ReportVoter;
 use SolidWorx\Platform\PlatformBundle\Controller\BaseController;
 use Symfony\Bridge\Twig\Attribute\Template;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
+#[IsGranted(attribute: ReportVoter::VIEW_OWN)]
 final class ReportController extends BaseController
 {
     /**

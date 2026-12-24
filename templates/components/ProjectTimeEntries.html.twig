@@ -20,9 +20,11 @@
                 <time>{{ format_interval(totals.nonBillable, true) }}</time>
             </twig:StatCard>
         </div>
+        {% if this.showAmounts %}
         <div class="col-sm-6 col-xl">
             <twig:StatCard :label="'Amount'|trans">{% include 'components/_amounts.html.twig' with {amounts: totals.amounts} only %}</twig:StatCard>
         </div>
+        {% endif %}
     </div>
 
     <div class="card mb-3">

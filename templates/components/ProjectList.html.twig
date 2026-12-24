@@ -19,13 +19,15 @@
         </div>
         <div class="table-responsive">
             <table class="table table-vcenter card-table">
+                {% set showRates = is_granted('RATE_VIEW') %}
+                {% set showAmounts = is_granted('AMOUNT_VIEW') %}
                 <thead>
                     <tr>
                         <th>{{ 'Name'|trans }}</th>
                         <th>{{ 'Client'|trans }}</th>
-                        <th class="text-end">{{ 'Rate'|trans }}</th>
+                        {% if showRates %}<th class="text-end">{{ 'Rate'|trans }}</th>{% endif %}
                         <th class="text-end">{{ 'Tracked'|trans }}</th>
-                        <th class="text-end">{{ 'Earned'|trans }}</th>
+                        {% if showAmounts %}<th class="text-end">{{ 'Earned'|trans }}</th>{% endif %}
                         <th>{{ 'Last activity'|trans }}</th>
                         <th class="w-1">{{ 'Actions'|trans }}</th>
                     </tr>
@@ -40,9 +42,11 @@
                                 {% if row.project.archived %}<span class="badge bg-secondary-lt ms-2">{{ 'Archived'|trans }}</span>{% endif %}
                             </td>
                             <td>{{ row.project.client }}</td>
-                            <td class="text-end">
-                                <twig:InlineRateEdit :project="row.project" />
-                            </td>
+                            {% if showRates %}
+                                <td class="text-end">
+                                    <twig:InlineRateEdit :project="row.project" />
+                                </td>
+                            {% endif %}
                             <td class="text-end font-monospace text-tabular">
                                 {% if s.hasActivity %}
                                     <time>{{ format_interval(s.totalDuration, true) }}</time>
@@ -50,9 +54,11 @@
                                     <span class="text-secondary">—</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end font-monospace text-tabular">
-                                {% include 'components/_amounts.html.twig' with {amounts: s.amounts} only %}
-                            </td>
+                            {% if showAmounts %}
+                                <td class="text-end font-monospace text-tabular">
+                                    {% include 'components/_amounts.html.twig' with {amounts: s.amounts} only %}
+                                </td>
+                            {% endif %}
                             <td>
                                 {% if s.lastActivity %}
                                     {{ s.lastActivity.diffForHumans }}
@@ -71,11 +77,13 @@
                                         {{ ux_icon('tabler:eye', {class: 'icon'}) }}
                                         {{ 'View'|trans }}
                                     </a>
-                                    <a href="{{ path('app_project_edit', {'id': row.project.id}) }}" class="btn btn-sm">
-                                        {{ ux_icon('tabler:pencil', {class: 'icon'}) }}
-                                        {{ 'Edit'|trans }}
-                                    </a>
-                                    {{ include('components/_archive_actions.html.twig', {'kind': 'project', 'item': row.project, 'usage': row.usage}) }}
+                                    {% if is_granted('PROJECT_EDIT', row.project) %}
+                                        <a href="{{ path('app_project_edit', {'id': row.project.id}) }}" class="btn btn-sm">
+                                            {{ ux_icon('tabler:pencil', {class: 'icon'}) }}
+                                            {{ 'Edit'|trans }}
+                                        </a>
+                                        {{ include('components/_archive_actions.html.twig', {'kind': 'project', 'item': row.project, 'usage': row.usage}) }}
+                                    {% endif %}
                                 </div>
                             </td>
                         </tr>
@@ -88,11 +96,15 @@
                 {% if rows is not empty %}
                     <tfoot>
                         <tr class="fw-bold">
-                            <td colspan="3" class="text-end">{{ 'Totals'|trans }}</td>
+                            <td colspan="{{ showRates ? 3 : 2 }}" class="text-end">{{ 'Totals'|trans }}</td>
                             <td class="text-end font-monospace text-tabular"><time>{{ format_interval(totals.tracked, true) }}</time></td>
-                            <td class="text-end font-monospace text-tabular" colspan="3">
-                                {% include 'components/_amounts.html.twig' with {amounts: totals.earnings} only %}
-                            </td>
+                            {% if showAmounts %}
+                                <td class="text-end font-monospace text-tabular" colspan="3">
+                                    {% include 'components/_amounts.html.twig' with {amounts: totals.earnings} only %}
+                                </td>
+                            {% else %}
+                                <td colspan="2"></td>
+                            {% endif %}
                         </tr>
                     </tfoot>
                 {% endif %}

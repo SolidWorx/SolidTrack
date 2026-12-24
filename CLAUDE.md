@@ -78,7 +78,7 @@ Every Doctrine migration in `migrations/` mutates the `Schema` object via the DB
 ## Workspace settings and members
 
 - Every workspace has one `WorkspaceSettings` row and every membership one `MemberProfile` row; `App\Domain\Workspace\WorkspaceSetup` creates both and every way into a workspace (onboarding, an accepted invitation, `WorkspaceProvisioner`) goes through it. Whether a member is deactivated is the platform membership's `deactivated_at`; the profile reads it rather than copying it.
-- Roles are `owner`, `admin`, `manager`, `member` (`platform.multi_tenancy.roles`). The settings page and the member profiles need `TENANT_ROLE_ADMIN` / `TENANT_MEMBERS_MANAGE`.
+- Roles are `owner`, `admin`, `manager`, `member` (`platform.multi_tenancy.roles`). Access is decided by the voters in `src/Security/` (matrix and toggles in `docs/permissions.md`): controllers use `#[IsGranted]`, Live actions `denyAccessUnlessGranted()`, templates `is_granted()`. Never check a role by hand, and keep `docs/permissions.md` in step with the voters. Rates and amounts are hidden with `RATE_VIEW` / `AMOUNT_VIEW`. Project manager elevation goes through `ProjectManagerLookup`.
 - Deactivating a member keeps all their time; `MemberDeactivation` stops their running timer at the deactivation time. Users are never deleted while time refers to them (`time_entries.user_id` is `ON DELETE RESTRICT`). Show people with the `|member_label` filter so deactivated members read "(deactivated)".
 - Entry policies, rounding and locking are stored but not enforced yet.
 - `WorkspaceContext::isSolo()` is true when exactly one member is active; team UI hides itself then.

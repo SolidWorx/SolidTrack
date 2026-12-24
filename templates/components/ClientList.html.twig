@@ -19,13 +19,14 @@
         </div>
         <div class="table-responsive">
             <table class="table table-vcenter card-table">
+                {% set showAmounts = is_granted('AMOUNT_VIEW') %}
                 <thead>
                     <tr>
                         <th>{{ 'Name'|trans }}</th>
                         <th>{{ 'Currency'|trans }}</th>
                         <th class="text-end">{{ 'Projects'|trans }}</th>
                         <th class="text-end">{{ 'Tracked'|trans }}</th>
-                        <th class="text-end">{{ 'Earned'|trans }}</th>
+                        {% if showAmounts %}<th class="text-end">{{ 'Earned'|trans }}</th>{% endif %}
                         <th>{{ 'Last activity'|trans }}</th>
                         <th class="w-1">{{ 'Actions'|trans }}</th>
                     </tr>
@@ -47,9 +48,11 @@
                                     <span class="text-secondary">—</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end font-monospace text-tabular">
-                                {% include 'components/_amounts.html.twig' with {amounts: s.amounts} only %}
-                            </td>
+                            {% if showAmounts %}
+                                <td class="text-end font-monospace text-tabular">
+                                    {% include 'components/_amounts.html.twig' with {amounts: s.amounts} only %}
+                                </td>
+                            {% endif %}
                             <td>
                                 {% if s.lastActivity %}
                                     {{ s.lastActivity.diffForHumans }}
@@ -64,11 +67,13 @@
                                         'label': '',
                                         'class': 'btn-sm',
                                     }) }}
-                                    <a href="{{ path('app_client_edit', {'id': row.client.id}) }}" class="btn btn-sm">
-                                        {{ ux_icon('tabler:pencil', {class: 'icon'}) }}
-                                        {{ 'Edit'|trans }}
-                                    </a>
-                                    {{ include('components/_archive_actions.html.twig', {'kind': 'client', 'item': row.client, 'usage': row.usage}) }}
+                                    {% if is_granted('CLIENT_EDIT', row.client) %}
+                                        <a href="{{ path('app_client_edit', {'id': row.client.id}) }}" class="btn btn-sm">
+                                            {{ ux_icon('tabler:pencil', {class: 'icon'}) }}
+                                            {{ 'Edit'|trans }}
+                                        </a>
+                                        {{ include('components/_archive_actions.html.twig', {'kind': 'client', 'item': row.client, 'usage': row.usage}) }}
+                                    {% endif %}
                                 </div>
                             </td>
                         </tr>
@@ -83,9 +88,13 @@
                         <tr class="fw-bold">
                             <td colspan="3" class="text-end">{{ 'Totals'|trans }}</td>
                             <td class="text-end font-monospace text-tabular"><time>{{ format_interval(totals.tracked, true) }}</time></td>
-                            <td class="text-end font-monospace text-tabular" colspan="3">
-                                {% include 'components/_amounts.html.twig' with {amounts: totals.earnings} only %}
-                            </td>
+                            {% if showAmounts %}
+                                <td class="text-end font-monospace text-tabular" colspan="3">
+                                    {% include 'components/_amounts.html.twig' with {amounts: totals.earnings} only %}
+                                </td>
+                            {% else %}
+                                <td colspan="2"></td>
+                            {% endif %}
                         </tr>
                     </tfoot>
                 {% endif %}

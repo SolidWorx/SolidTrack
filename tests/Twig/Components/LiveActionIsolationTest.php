@@ -54,7 +54,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
 
     public function testToggleBillableChangesTheOwnersEntry(): void
     {
-        $owner = $this->createMember($this->workspace);
+        $owner = $this->createMember($this->workspace, workspaceRole: 'owner');
         $entry = $this->createCompletedEntryIn($this->workspace, $owner, $this->createProjectIn($this->workspace));
 
         $this->loginAs($this->browser, $owner);
@@ -69,7 +69,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
 
     public function testToggleBillableIsRefusedForAnotherMemberOfTheWorkspace(): void
     {
-        $owner = $this->createMember($this->workspace);
+        $owner = $this->createMember($this->workspace, workspaceRole: 'owner');
         $colleague = $this->createMember($this->workspace);
         $entry = $this->createCompletedEntryIn($this->workspace, $owner, $this->createProjectIn($this->workspace));
 
@@ -89,7 +89,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
 
     public function testInlineRateEditChangesTheRateInItsOwnWorkspace(): void
     {
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
         $project = $this->createProjectIn($this->workspace);
 
         $this->loginAs($this->browser, $member);
@@ -134,7 +134,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
 
     public function testProjectTimeEntriesListsOnlyTheMembersOwnEntries(): void
     {
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
         $colleague = $this->createMember($this->workspace);
         $project = $this->createProjectIn($this->workspace);
         $this->createCompletedEntryIn($this->workspace, $member, $project, 'My own work');
@@ -156,7 +156,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
 
     public function testProjectTimeEntriesShowsNothingFromAnotherWorkspace(): void
     {
-        $owner = $this->createMember($this->workspace);
+        $owner = $this->createMember($this->workspace, workspaceRole: 'owner');
         $project = $this->createProjectIn($this->workspace);
         $this->createCompletedEntryIn($this->workspace, $owner, $project, 'Secret engagement');
         $outsider = $this->createMember($this->createWorkspace('Other Workspace'));
@@ -177,7 +177,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
 
     public function testDetailedReportShowsNothingFromAnotherWorkspace(): void
     {
-        $owner = $this->createMember($this->workspace);
+        $owner = $this->createMember($this->workspace, workspaceRole: 'owner');
         $project = $this->createProjectIn($this->workspace, 'Hidden Project');
         $this->createCompletedEntryIn($this->workspace, $owner, $project, 'Secret engagement');
         $outsider = $this->createMember($this->createWorkspace('Other Workspace'));
@@ -199,7 +199,7 @@ final class LiveActionIsolationTest extends WorkspaceTestCase
 
     public function testDetailedReportListsOnlyTheMembersOwnEntries(): void
     {
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
         $colleague = $this->createMember($this->workspace);
         $project = $this->createProjectIn($this->workspace);
         $this->createCompletedEntryIn($this->workspace, $member, $project, 'My own work');

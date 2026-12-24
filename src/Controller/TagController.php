@@ -19,11 +19,13 @@ use App\Domain\Archive\ItemUsage;
 use App\Entity\Tag;
 use App\Form\TagType;
 use App\Repository\TagRepository;
+use App\Security\TagVoter;
 use SolidWorx\Platform\PlatformBundle\Controller\BaseController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route(path: '/tags')]
@@ -36,6 +38,7 @@ final class TagController extends BaseController
     }
 
     #[Route(path: '/', name: 'app_tag_index', methods: ['GET'])]
+    #[IsGranted(attribute: TagVoter::VIEW)]
     public function index(Request $request, TagRepository $tagRepository): Response
     {
         $showArchived = $request->query->getBoolean('archived');
@@ -55,6 +58,7 @@ final class TagController extends BaseController
     }
 
     #[Route(path: '/new', name: 'app_tag_new', methods: ['GET', 'POST'])]
+    #[IsGranted(attribute: TagVoter::CREATE)]
     public function new(Request $request, TagRepository $tagRepository): Response
     {
         $tag = new Tag();
@@ -75,6 +79,7 @@ final class TagController extends BaseController
     }
 
     #[Route(path: '/{id}/edit', name: 'app_tag_edit', methods: ['GET', 'POST'])]
+    #[IsGranted(attribute: TagVoter::EDIT, subject: 'tag')]
     public function edit(Request $request, Tag $tag, TagRepository $tagRepository): Response
     {
         $form = $this->createForm(TagType::class, $tag);
@@ -94,6 +99,7 @@ final class TagController extends BaseController
     }
 
     #[Route(path: '/{id}/archive', name: 'app_tag_archive', methods: ['POST'])]
+    #[IsGranted(attribute: TagVoter::ARCHIVE, subject: 'tag')]
     public function archive(Request $request, Tag $tag): RedirectResponse
     {
         if ($this->isCsrfTokenValid('archive' . $tag->getId(), $request->getPayload()->getString('_token'))) {
@@ -105,6 +111,7 @@ final class TagController extends BaseController
     }
 
     #[Route(path: '/{id}/restore', name: 'app_tag_restore', methods: ['POST'])]
+    #[IsGranted(attribute: TagVoter::ARCHIVE, subject: 'tag')]
     public function restore(Request $request, Tag $tag): RedirectResponse
     {
         if ($this->isCsrfTokenValid('restore' . $tag->getId(), $request->getPayload()->getString('_token'))) {
@@ -116,6 +123,7 @@ final class TagController extends BaseController
     }
 
     #[Route(path: '/{id}/delete', name: 'app_tag_delete', methods: ['POST'])]
+    #[IsGranted(attribute: TagVoter::DELETE, subject: 'tag')]
     public function delete(Request $request, Tag $tag): RedirectResponse
     {
         if ($this->isCsrfTokenValid('delete' . $tag->getId(), $request->getPayload()->getString('_token'))) {

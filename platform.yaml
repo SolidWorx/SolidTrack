@@ -26,3 +26,4 @@ ui:
     login: '@Ui/Security/login.html.twig'
     tenant:
       onboarding: 'layouts/tenant/onboarding.html.twig'
+      members: 'settings/members.html.twig'

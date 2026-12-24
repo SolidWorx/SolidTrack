@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace App\Menu;
 
+use App\Security\ReportVoter;
+use App\Security\WorkspaceVoter;
 use Knp\Menu\MenuItem;
 use SolidWorx\Platform\PlatformBundle\Attributes\Menu\MenuBuilder;
 use SolidWorx\Platform\PlatformBundle\Menu\Options;
@@ -36,13 +38,15 @@ final readonly class Builder
                 ->build()
         );
 
-        $menu->addChild(
-            'Reports',
-            Options::create()
-                ->route('app_report_index')
-                ->icon('report-analytics')
-                ->build()
-        );
+        if ($this->authorization->isGranted(ReportVoter::VIEW_OWN)) {
+            $menu->addChild(
+                'Reports',
+                Options::create()
+                    ->route('app_report_index')
+                    ->icon('report-analytics')
+                    ->build()
+            );
+        }
 
         $menu->addChild(
             'Clients',
@@ -68,7 +72,7 @@ final readonly class Builder
                 ->build()
         );
 
-        if ($this->authorization->isGranted('TENANT_ROLE_ADMIN')) {
+        if ($this->authorization->isGranted(WorkspaceVoter::SETTINGS)) {
             $menu->addChild(
                 'Settings',
                 Options::create()

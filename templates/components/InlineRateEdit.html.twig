@@ -1,5 +1,6 @@
 <span {{ attributes }}>
-    {% if editing %}
+    {% if not is_granted('RATE_VIEW', project) %}
+    {% elseif editing and is_granted('PROJECT_EDIT', project) %}
         <span class="d-inline-flex align-items-center gap-1">
             <input
                 type="number"
@@ -29,9 +30,11 @@
     {% else %}
         <span
             class="st-inline-edit"
-            data-action="click->live#action"
-            data-live-action-param="startEdit"
-            title="{{ 'Click to edit rate'|trans }}"
+            {% if is_granted('PROJECT_EDIT', project) %}
+                data-action="click->live#action"
+                data-live-action-param="startEdit"
+                title="{{ 'Click to edit rate'|trans }}"
+            {% endif %}
         >
             {% if project.rate is not null %}
                 {{ project.rate|money }}
@@ -39,7 +42,7 @@
             {% else %}
                 <span class="text-secondary">{{ 'No rate set'|trans }}</span>
             {% endif %}
-            {{ ux_icon('tabler:pencil', {class: 'icon icon-sm st-inline-edit-pencil'}) }}
+            {% if is_granted('PROJECT_EDIT', project) %}{{ ux_icon('tabler:pencil', {class: 'icon icon-sm st-inline-edit-pencil'}) }}{% endif %}
         </span>
     {% endif %}
 </span>

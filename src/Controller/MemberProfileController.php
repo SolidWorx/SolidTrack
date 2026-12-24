@@ -17,25 +17,25 @@ use App\Domain\Workspace\WorkspaceContext;
 use App\Entity\MemberProfile;
 use App\Form\MemberProfileType;
 use App\Repository\MemberProfileRepository;
+use App\Security\WorkspaceVoter;
 use SolidWorx\Platform\PlatformBundle\Controller\BaseController;
-use SolidWorx\Platform\PlatformBundle\Tenant\Permission\TenantPermission;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * The profile of each member of the workspace: capacity, working days, rate and dates.
- * Roles, invitations and deactivation are on the platform's members page.
+ * The members page: the platform's members table (roles, invitations, deactivation) with SolidTrack's
+ * columns, and the profile of each member: capacity, working days, rate and dates.
  */
 #[Route(path: '/settings/members')]
-#[IsGranted(attribute: TenantPermission::MEMBERS_MANAGE)]
+#[IsGranted(attribute: WorkspaceVoter::MANAGE_MEMBERS)]
 final class MemberProfileController extends BaseController
 {
     #[Route(path: '', name: 'app_member_profile_index', methods: ['GET'])]
-    public function index(MemberProfileRepository $profiles): Response
+    public function index(): Response
     {
-        return $this->render('settings/members.html.twig', ['profiles' => $profiles->listing()]);
+        return $this->render('settings/members.html.twig');
     }
 
     #[Route(path: '/{id}', name: 'app_member_profile_edit', methods: ['GET', 'POST'])]

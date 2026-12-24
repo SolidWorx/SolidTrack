@@ -17,6 +17,7 @@ use App\Domain\Workspace\WorkspaceContext;
 use App\Domain\Workspace\WorkspaceSettingsService;
 use App\Entity\WorkspaceSettings;
 use App\Form\WorkspaceSettingsType;
+use App\Security\WorkspaceVoter;
 use SolidWorx\Platform\PlatformBundle\Controller\BaseController;
 use SolidWorx\Platform\PlatformBundle\Entity\Tenant;
 use SolidWorx\Platform\PlatformBundle\Repository\TenantRepository;
@@ -29,7 +30,7 @@ use Symfony\Component\Uid\Ulid;
 use function is_string;
 
 #[Route(path: '/settings/workspace', name: 'app_workspace_settings', methods: ['GET', 'POST'])]
-#[IsGranted(attribute: 'TENANT_ROLE_ADMIN')]
+#[IsGranted(attribute: WorkspaceVoter::SETTINGS)]
 final class WorkspaceSettingsController extends BaseController
 {
     public function __invoke(

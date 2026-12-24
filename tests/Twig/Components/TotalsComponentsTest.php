@@ -52,7 +52,7 @@ final class TotalsComponentsTest extends WorkspaceTestCase
 
     public function testTheRunningTimerCountsTowardsTodayAndThisWeek(): void
     {
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
         // Started an hour ago, so it is part of today unless the test runs in the first hour after midnight.
         $this->createRunningEntryIn($this->workspace, $member);
         $startedAt = CarbonImmutable::now()->subHour();
@@ -73,7 +73,7 @@ final class TotalsComponentsTest extends WorkspaceTestCase
 
     public function testTheDashboardShowsNoTimeWithoutEntries(): void
     {
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
 
         $this->loginAs($this->browser, $member);
         $html = $this->createLiveComponent('DashboardStats')
@@ -86,7 +86,7 @@ final class TotalsComponentsTest extends WorkspaceTestCase
 
     public function testReportAmountsAreShownPerCurrencyAndNeverAddedTogether(): void
     {
-        $member = $this->createMember($this->workspace);
+        $member = $this->createMember($this->workspace, workspaceRole: 'owner');
         $dollars = $this->rateProject('Site', 'USD', '100');
         $euros = $this->rateProject('Portal', 'EUR', '80');
         $this->billableHour($member, $dollars);

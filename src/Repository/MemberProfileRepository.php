@@ -17,6 +17,7 @@ use App\Entity\MemberProfile;
 use Doctrine\Persistence\ManagerRegistry;
 use SolidWorx\Platform\PlatformBundle\Entity\UserTenant;
 use SolidWorx\Platform\PlatformBundle\Repository\EntityRepository;
+use SortDirection;
 use Symfony\Component\Uid\Ulid;
 use function is_string;
 
@@ -46,8 +47,8 @@ final class MemberProfileRepository extends EntityRepository
             ->addSelect('m', 'u')
             ->join('p.membership', 'm')
             ->join('m.user', 'u')
-            ->orderBy('u.firstName', 'ASC')
-            ->addOrderBy('u.email', 'ASC')
+            ->orderBy('u.firstName', SortDirection::Ascending)
+            ->addOrderBy('u.email', SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

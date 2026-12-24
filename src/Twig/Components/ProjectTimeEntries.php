@@ -30,6 +30,7 @@ use App\Report\FilterChoices;
 use App\Report\ReportFilter;
 use App\Repository\ProjectRepository;
 use App\Repository\TimeEntryRepository;
+use App\Security\RateVisibilityVoter;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use LogicException;
@@ -215,6 +216,14 @@ final class ProjectTimeEntries extends AbstractController
         }
 
         return $this->projectRepository->find(Ulid::fromString($this->projectId));
+    }
+
+    /**
+     * Whether the person looking may see amounts on this project's time.
+     */
+    public function showAmounts(): bool
+    {
+        return $this->isGranted(RateVisibilityVoter::AMOUNT, $this->resolveProject());
     }
 
     private function currentUser(): User

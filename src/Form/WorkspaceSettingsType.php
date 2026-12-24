@@ -62,6 +62,10 @@ final class WorkspaceSettingsType extends AbstractType
                 },
             ])
             ->add('defaultBillable', CheckboxType::class, ['label' => 'New entries are billable', 'required' => false])
+            ->add('membersSeeOwnAmounts', CheckboxType::class, ['label' => 'Members can see amounts on their own entries', 'required' => false])
+            ->add('managersSeeRates', CheckboxType::class, ['label' => 'Managers can see rates on the projects they manage', 'required' => false])
+            ->add('membersCreateTags', CheckboxType::class, ['label' => 'Members can create tags', 'required' => false])
+            ->add('managersHandOff', CheckboxType::class, ['label' => 'Managers can hand off to SolidInvoice', 'required' => false])
             ->add('policyRequireProject', CheckboxType::class, ['label' => 'Require a project', 'required' => false])
             ->add('policyRequireTask', CheckboxType::class, ['label' => 'Require a task', 'required' => false])
             ->add('policyRequireDescription', CheckboxType::class, ['label' => 'Require a description', 'required' => false])

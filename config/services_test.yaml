@@ -6,3 +6,8 @@ services:
     App\Doctrine\EnableSqliteForeignKeys:
         tags:
             - { name: doctrine.middleware, priority: 1000 }
+
+    # A feature gate a test can give a seat limit, to check what the members page does when the plan is full.
+    SolidWorx\Platform\PlatformBundle\Feature\FeatureGate:
+        class: App\Tests\Support\SeatLimitedFeatureGate
+        public: true

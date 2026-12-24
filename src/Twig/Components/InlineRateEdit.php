@@ -16,6 +16,7 @@ namespace App\Twig\Components;
 use App\Entity\Project;
 use App\Form\InlineRateType;
 use App\Repository\ProjectRepository;
+use App\Security\ProjectVoter;
 use SolidWorx\Platform\PlatformBundle\Money\Money;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
@@ -71,6 +72,8 @@ final class InlineRateEdit extends AbstractController
     #[LiveAction]
     public function startEdit(): void
     {
+        $this->denyAccessUnlessGranted(ProjectVoter::EDIT, $this->project);
+
         $this->editing = true;
         $this->formErrors = [];
     }
@@ -78,6 +81,8 @@ final class InlineRateEdit extends AbstractController
     #[LiveAction]
     public function save(): void
     {
+        $this->denyAccessUnlessGranted(ProjectVoter::EDIT, $this->project);
+
         $form = $this->createForm(InlineRateType::class, data: null, options: ['currency' => $this->project->getCurrency()]);
         $form->submit(['rate' => ['amount' => $this->rate]]);
 
@@ -103,6 +108,8 @@ final class InlineRateEdit extends AbstractController
     #[LiveAction]
     public function cancel(): void
     {
+        $this->denyAccessUnlessGranted(ProjectVoter::EDIT, $this->project);
+
         $this->rate = $this->currentAmount();
         $this->editing = false;
         $this->formErrors = [];

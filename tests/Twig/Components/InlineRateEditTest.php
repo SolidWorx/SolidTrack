@@ -40,7 +40,7 @@ final class InlineRateEditTest extends WorkspaceTestCase
         $browser = static::createClient();
         $this->em = $this->entityManager();
         $this->workspace = $this->createWorkspace();
-        $this->user = $this->createMember($this->workspace);
+        $this->user = $this->createMember($this->workspace, workspaceRole: 'owner');
 
         // The live component test client is the same browser, so the workspace selected here
         // is the one its requests run in.

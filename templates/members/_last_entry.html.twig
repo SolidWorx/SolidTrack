@@ -1,0 +1,4 @@
+{% if manager %}
+    {% set last = member_last_entry(membership.user) %}
+    {% if last %}{{ last|user_date }}{% else %}<span class="text-secondary">{{ 'No entries yet'|trans }}</span>{% endif %}
+{% endif %}

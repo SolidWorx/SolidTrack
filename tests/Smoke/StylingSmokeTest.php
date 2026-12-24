@@ -57,7 +57,7 @@ final class StylingSmokeTest extends WorkspaceTestCase
         $browser = static::createClient();
         $em = $this->entityManager();
         $workspace = $this->createWorkspace();
-        $user = $this->createMember($workspace);
+        $user = $this->createMember($workspace, workspaceRole: 'owner');
 
         $this->inWorkspace($workspace, static function () use ($em, $user): void {
 
