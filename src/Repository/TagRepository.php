@@ -66,4 +66,27 @@ final class TagRepository extends EntityRepository
 
         return $qb->where($qb->expr()->orX(...$conditions));
     }
+
+    /**
+     * The soft-deleted rows of the workspace in scope, newest first.
+     *
+     * @return list<Tag>
+     */
+    public function trashed(): array
+    {
+        $result = $this->onlyTrashed('g')
+            ->orderBy('g.deletedAt', SortDirection::Descending)
+            ->getQuery()
+            ->getResult();
+
+        return $this->onlyTags($result);
+    }
+
+    /**
+     * @return list<Tag>
+     */
+    private function onlyTags(mixed $rows): array
+    {
+        return is_array($rows) ? array_values(array_filter($rows, static fn (mixed $row): bool => $row instanceof Tag)) : [];
+    }
 }

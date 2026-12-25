@@ -18,11 +18,13 @@ use App\Enum\EntryMode;
 use App\Enum\OverlapPolicy;
 use Override;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\MoneyType;
+use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -61,6 +63,12 @@ final class WorkspaceSettingsType extends AbstractType
                     EntryMode::DurationOnly => 'Duration only',
                 },
             ])
+            ->add('defaultTasks', TextareaType::class, [
+                'label' => 'Default tasks',
+                'required' => false,
+                'help' => 'One task name per line. New projects start with these tasks.',
+                'attr' => ['rows' => 4],
+            ])
             ->add('defaultBillable', CheckboxType::class, ['label' => 'New entries are billable', 'required' => false])
             ->add('membersSeeOwnAmounts', CheckboxType::class, ['label' => 'Members can see amounts on their own entries', 'required' => false])
             ->add('managersSeeRates', CheckboxType::class, ['label' => 'Managers can see rates on the projects they manage', 'required' => false])
@@ -95,6 +103,11 @@ final class WorkspaceSettingsType extends AbstractType
                 'required' => false,
             ])
             ->add('autoLockAfterDays', IntegerType::class, ['label' => 'Lock automatically after (days)', 'required' => false]);
+
+        $builder->get('defaultTasks')->addModelTransformer(new CallbackTransformer(
+            static fn (mixed $names): string => is_array($names) ? implode("\n", array_map(static fn (mixed $name): string => is_string($name) ? $name : '', $names)) : '',
+            static fn (?string $text): array => $text === null ? [] : array_values(array_filter(array_map(trim(...), explode("\n", str_replace("\r", '', $text))), static fn (string $line): bool => $line !== '')),
+        ));
     }
 
     #[Override]

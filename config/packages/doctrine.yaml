@@ -8,8 +8,10 @@ doctrine:
 
         profiling_collect_backtrace: '%kernel.debug%'
         types:
-            datetime_immutable: \Carbon\Doctrine\DateTimeImmutableType
-            datetime: \Carbon\Doctrine\DateTimeType
+            # The database reads every datetime column back as datetime_immutable, which the
+            # platform maps to its UTC type; the platform user's last_login is the only mutable
+            # one, so it uses the same type to stay in sync with the schema.
+            datetime: SolidWorx\Platform\PlatformBundle\Doctrine\Type\UTCDateTimeType
     orm:
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware

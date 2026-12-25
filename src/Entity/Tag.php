@@ -17,6 +17,9 @@ use App\Repository\TagRepository;
 use Carbon\CarbonImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Attributes\Trashable;
+use SolidWorx\Platform\PlatformBundle\SoftDelete\SoftDeletableInterface;
+use SolidWorx\Platform\PlatformBundle\SoftDelete\SoftDeletableTrait;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
@@ -32,8 +35,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\HasLifecycleCallbacks]
 #[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
 #[UniqueEntity(fields: ['name'], message: 'A tag with this name already exists.')]
-class Tag implements Stringable, TenantAwareInterface
+#[Trashable(label: 'Tags', icon: 'tabler:tag')]
+class Tag implements Stringable, TenantAwareInterface, SoftDeletableInterface
 {
+    use SoftDeletableTrait;
     use TenantAwareTrait;
 
     public const string TABLE_NAME = 'tags';

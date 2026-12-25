@@ -15,9 +15,13 @@ namespace App\Tests\Support;
 
 use App\Entity\Client;
 use App\Entity\Project;
+use App\Entity\ProjectMember;
 use App\Entity\Tag;
+use App\Entity\Task;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Enum\ProjectRole;
+use App\Enum\ProjectVisibility;
 use App\Enum\TimeEntrySource;
 use App\Enum\TimeEntryStatus;
 use Carbon\CarbonImmutable;
@@ -59,6 +63,68 @@ trait CreatesWorkspaceData
                 ->flush();
 
             return $project;
+        });
+    }
+
+    /**
+     * A project without a client.
+     */
+    protected function createInternalProjectIn(Tenant $workspace, string $name = 'Internal'): Project
+    {
+        return $this->inWorkspace($workspace, function () use ($name): Project {
+            $project = new Project();
+            $project->setName($name)
+                ->setBillableDefault(false);
+            $this->entityManager()
+                ->persist($project);
+            $this->entityManager()
+                ->flush();
+
+            return $project;
+        });
+    }
+
+    protected function createPrivateProjectIn(Tenant $workspace, string $name = 'Secret', ?Client $client = null): Project
+    {
+        $project = $this->createProjectIn($workspace, $name, $client);
+
+        return $this->inWorkspace($workspace, function () use ($project): Project {
+            $project->setVisibility(ProjectVisibility::Private);
+            $this->entityManager()
+                ->flush();
+
+            return $project;
+        });
+    }
+
+    protected function addProjectMemberIn(Tenant $workspace, Project $project, User $user, ProjectRole $role = ProjectRole::Member): ProjectMember
+    {
+        return $this->inWorkspace($workspace, function () use ($project, $user, $role): ProjectMember {
+            $member = new ProjectMember();
+            $member->setProject($project)
+                ->setUser($user)
+                ->setRole($role);
+            $this->entityManager()
+                ->persist($member);
+            $this->entityManager()
+                ->flush();
+
+            return $member;
+        });
+    }
+
+    protected function createTaskIn(Tenant $workspace, Project $project, string $name = 'Design'): Task
+    {
+        return $this->inWorkspace($workspace, function () use ($project, $name): Task {
+            $task = new Task();
+            $task->setName($name)
+                ->setProject($project);
+            $this->entityManager()
+                ->persist($task);
+            $this->entityManager()
+                ->flush();
+
+            return $task;
         });
     }
 

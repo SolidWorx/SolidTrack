@@ -66,6 +66,25 @@ final class WorkspaceSettingsPageTest extends WorkspaceTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
+    public function testTheDefaultTasksAreSavedOneNamePerLine(): void
+    {
+        $browser = static::createClient();
+        $workspace = $this->createWorkspace();
+        $this->loginAs($browser, $this->createMember($workspace, workspaceRole: 'owner'));
+
+        $crawler = $browser->request('GET', '/settings/workspace');
+        self::assertSame('', $crawler->filter('textarea[name="workspace_settings[defaultTasks]"]')->text());
+
+        $browser->submitForm('Save', ['workspace_settings[defaultTasks]' => "Design\r\n  Development \r\n\r\nDesign\r\nMeetings"]);
+
+        self::assertResponseRedirects('/settings/workspace');
+        $this->entityManager()->clear();
+        self::assertSame(['Design', 'Development', 'Meetings'], $this->settingsOf($workspace)->getDefaultTasks());
+
+        $crawler = $browser->request('GET', '/settings/workspace');
+        self::assertSame("Design\nDevelopment\nMeetings", $crawler->filter('textarea[name="workspace_settings[defaultTasks]"]')->getNode(0)?->textContent);
+    }
+
     /**
      * @return Iterator<string, array{string}>
      */

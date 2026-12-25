@@ -11,19 +11,21 @@ declare(strict_types=1);
  * with this source code in the file LICENSE.
  */
 
-namespace App\Security;
+namespace App\Domain\Archive;
 
+use App\Entity\Client;
 use App\Entity\Project;
-use App\Entity\User;
+use App\Entity\Tag;
+use App\Entity\Task;
 use Override;
 
 /**
- * The lookup until projects have members: nobody manages a project.
+ * The lock check until entries can be locked or invoiced: nothing is.
  */
-final readonly class NoProjectManagers implements ProjectManagerLookup
+final readonly class NoLockedEntries implements EntryLocks
 {
     #[Override]
-    public function manages(User $user, Project $project): bool
+    public function hasLockedEntries(Client|Project|Task|Tag $item): bool
     {
         return false;
     }

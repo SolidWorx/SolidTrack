@@ -15,6 +15,7 @@ namespace App\Controller;
 
 use App\Domain\Archive\ArchiveException;
 use App\Domain\Archive\ArchiveService;
+use App\Domain\Workspace\WorkspaceContext;
 use App\Entity\Client;
 use App\Form\ClientType;
 use App\Repository\ClientRepository;
@@ -45,9 +46,10 @@ final class ClientController extends BaseController
 
     #[Route(path: '/new', name: 'app_client_new', methods: ['GET', 'POST'])]
     #[IsGranted(attribute: ClientVoter::CREATE)]
-    public function new(Request $request, ClientRepository $clientRepository): Response
+    public function new(Request $request, ClientRepository $clientRepository, WorkspaceContext $workspace): Response
     {
         $client = new Client();
+        $client->setCurrency($workspace->settings()?->getCurrency() ?? $client->getCurrency());
         $form = $this->createForm(ClientType::class, $client);
         $form->handleRequest($request);
 

@@ -19,6 +19,7 @@ use App\Entity\Project;
 use App\Entity\Tag;
 use App\Entity\TimeEntry;
 use App\Entity\User;
+use App\Repository\ProjectMemberRepository;
 use App\Security\ClientVoter;
 use App\Security\ProjectManagerLookup;
 use App\Security\ProjectVoter;
@@ -418,7 +419,7 @@ final class RoleMatrixTest extends WorkspaceTestCase
         return [
             new WorkspaceVoter($access),
             new ClientVoter($access),
-            new ProjectVoter($access),
+            new ProjectVoter($access, $this->service(ProjectMemberRepository::class)),
             new TagVoter($access),
             new TimeEntryVoter($access),
             new ReportVoter($access),

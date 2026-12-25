@@ -57,7 +57,7 @@ final class MemberDeactivationTest extends WorkspaceTestCase
             ->find(TimeEntry::class, $running->getId());
         self::assertInstanceOf(TimeEntry::class, $stopped);
         self::assertSame(TimeEntryStatus::COMPLETED, $stopped->getStatus());
-        self::assertEquals($membership->getDeactivatedAt(), $stopped->getEndedAt());
+        self::assertSame($membership->getDeactivatedAt()?->getTimestamp(), $stopped->getEndedAt()?->getTimestamp());
         self::assertNotNull($stopped->getDurationSeconds());
 
         $history = $this->entityManager()

@@ -13,12 +13,17 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Domain\Rate\DefaultCurrency;
+use App\Entity\Concern\RoundingOverride;
 use App\Repository\ClientRepository;
 use Carbon\CarbonImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use SolidWorx\Platform\PlatformBundle\Attributes\Trashable;
+use SolidWorx\Platform\PlatformBundle\SoftDelete\SoftDeletableInterface;
+use SolidWorx\Platform\PlatformBundle\SoftDelete\SoftDeletableTrait;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
 use Stringable;
@@ -26,13 +31,19 @@ use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Uid\Ulid;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ClientRepository::class)]
 #[ORM\UniqueConstraint(columns: ['tenant_id', 'name'])]
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'code'])]
 #[ORM\Table(name: Client::TABLE_NAME)]
 #[UniqueEntity(fields: ['name'], message: 'A client with this name already exists.')]
-class Client implements Stringable, TenantAwareInterface
+#[UniqueEntity(fields: ['code'], message: 'A client with this code already exists.', ignoreNull: true)]
+#[Trashable(label: 'Clients', icon: 'tabler:users')]
+class Client implements Stringable, TenantAwareInterface, SoftDeletableInterface
 {
+    use RoundingOverride;
+    use SoftDeletableTrait;
     use TenantAwareTrait;
 
     public const string TABLE_NAME = 'clients';
@@ -44,10 +55,35 @@ class Client implements Stringable, TenantAwareInterface
     private Ulid $id;
 
     #[ORM\Column()]
+    #[Assert\NotBlank]
+    #[Assert\Length(max: 255)]
     private ?string $name = null;
 
-    #[ORM\Column(length: 3, nullable: true)]
-    private ?string $currency = null;
+    /**
+     * The currency of everything billed to this client: its rates and the amounts on its projects.
+     */
+    #[ORM\Column(length: 3)]
+    #[Assert\Currency]
+    private string $currency = DefaultCurrency::CODE;
+
+    #[ORM\Column(length: 32, nullable: true)]
+    #[Assert\Length(max: 32)]
+    private ?string $code = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    #[Assert\Email]
+    #[Assert\Length(max: 255)]
+    private ?string $email = null;
+
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $notes = null;
+
+    /**
+     * The hourly rate in minor units of the client's currency; level 2 of the rate ladder.
+     */
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    #[Assert\PositiveOrZero]
+    private ?int $defaultRateMinor = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?CarbonImmutable $archivedAt = null;
@@ -80,14 +116,62 @@ class Client implements Stringable, TenantAwareInterface
         return $this;
     }
 
-    public function getCurrency(): ?string
+    public function getCurrency(): string
     {
         return $this->currency;
     }
 
-    public function setCurrency(?string $currency): static
+    public function setCurrency(string $currency): static
     {
-        $this->currency = $currency;
+        $this->currency = strtoupper($currency);
+
+        return $this;
+    }
+
+    public function getCode(): ?string
+    {
+        return $this->code;
+    }
+
+    public function setCode(?string $code): static
+    {
+        $this->code = $code === null || trim($code) === '' ? null : trim($code);
+
+        return $this;
+    }
+
+    public function getEmail(): ?string
+    {
+        return $this->email;
+    }
+
+    public function setEmail(?string $email): static
+    {
+        $this->email = $email === null || trim($email) === '' ? null : trim($email);
+
+        return $this;
+    }
+
+    public function getNotes(): ?string
+    {
+        return $this->notes;
+    }
+
+    public function setNotes(?string $notes): static
+    {
+        $this->notes = $notes;
+
+        return $this;
+    }
+
+    public function getDefaultRateMinor(): ?int
+    {
+        return $this->defaultRateMinor;
+    }
+
+    public function setDefaultRateMinor(?int $defaultRateMinor): static
+    {
+        $this->defaultRateMinor = $defaultRateMinor;
 
         return $this;
     }

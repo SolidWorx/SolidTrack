@@ -60,7 +60,7 @@ Both `up()` and `down()` follow this rule. Every migration class is `final`, dec
 ## Architecture map
 
 - `src/Domain/` — business rules as services (workspace provisioning, settings and member profiles, deactivation, demo seed); controllers, Live Components and API processors stay thin and call these
-- `src/Entity/` — Doctrine entities (`Client`, `Project`, `TimeEntry`, `User`, `WorkspaceSettings`, `MemberProfile`).
+- `src/Entity/` — Doctrine entities (`Client`, `Project`, `Task`, `ProjectMember`, `Tag`, `TimeEntry`, `User`, `WorkspaceSettings`, `MemberProfile`).
 - `src/Repository/` — Doctrine repositories extending `Platform\Repository\EntityRepository`.
 - `src/Controller/` — HTTP controllers extending `Platform\Controller\BaseController`. Mix of multi-action and invokable + `#[Template]` styles.
 - `src/Command/` — console commands extending `Platform\Console\Command`.
@@ -75,6 +75,9 @@ Both `up()` and `down()` follow this rule. Every migration class is `final`, dec
 
 - Only one active (status `running`) `TimeEntry` is allowed per user (`TimeEntryRepository::findActiveTrackersForUser`).
 - A time entry stores its duration in whole seconds (`duration_seconds`, null while running). Change the times only through `TimeEntry::complete()` / `reschedule()` (or the date setters, which keep it in step); never write the duration by hand.
+- Clients, projects, tasks and tags are soft-deletable (platform `SoftDeletableTrait`, registered in `platform.soft_delete.types`): `remove()` moves them to the trash, never deletes the row. `ArchiveService::delete*()` is the soft delete and refuses when time entries exist or `EntryLocks` says an entry is locked or invoiced; `undelete*()` restores with the children that were deleted together. Do not put `cascade: ['remove']` on a relation to them.
+- A project without a client is internal (not billable by default). A private project is for its `ProjectMember`s, its managers and admins only: lists and pickers go through `ProjectVisibilityFilter`, single checks through `ProjectVoter` (`PROJECT_VIEW`, `PROJECT_TRACK`). New projects are created with `ProjectCreator`, which adds the workspace's default tasks.
+- A task belongs to one project, and a time entry's task must be on the entry's project (an entity constraint on `TimeEntry`).
 - Clients, projects and tags are archived, never deleted while time refers to them (`App\Domain\Archive\ArchiveService`). Archived items stay out of pickers and default lists but remain in reports; new entries cannot use them. No ORM cascade reaches time entries, and the foreign keys are `ON DELETE RESTRICT`.
 - Totals are computed in SQL by `App\Domain\Report\ReportQuery`, never by loading entries and adding them up in PHP. Every group is split by rate and currency, so amounts are kept per currency and never summed across currencies. Running entries have no duration, so they are only added in PHP for the present period (`livePeriodTotals()`).
   Bind ULIDs with `UlidType::NAME`, one parameter each, never as a raw array.

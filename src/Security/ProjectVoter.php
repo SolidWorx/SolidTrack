@@ -15,6 +15,7 @@ namespace App\Security;
 
 use App\Entity\Project;
 use App\Entity\User;
+use App\Repository\ProjectMemberRepository;
 use Override;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
@@ -22,14 +23,21 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use function in_array;
 
 /**
- * Projects: everyone in the workspace sees them, owners and admins manage them. Whoever manages a
- * project (see {@see ProjectManagerLookup}) also manages its tasks.
+ * Projects: everyone in the workspace sees the public ones, owners and admins manage them. A private
+ * project is for its members, the people who manage it and owners and admins only: they alone see it,
+ * pick it and log time on it. Whoever manages a project (see {@see ProjectManagerLookup}) also manages
+ * its tasks.
  *
  * @extends Voter<string, Project|null>
  */
 final class ProjectVoter extends Voter
 {
     public const string VIEW = 'PROJECT_VIEW';
+
+    /**
+     * Whether the person may pick the project and log time on it.
+     */
+    public const string TRACK = 'PROJECT_TRACK';
 
     public const string CREATE = 'PROJECT_CREATE';
 
@@ -43,13 +51,14 @@ final class ProjectVoter extends Voter
 
     public function __construct(
         private readonly WorkspaceAccess $access,
+        private readonly ProjectMemberRepository $members,
     ) {
     }
 
     #[Override]
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return in_array($attribute, [self::VIEW, self::CREATE, self::EDIT, self::ARCHIVE, self::DELETE, self::MANAGE_TASKS], strict: true)
+        return in_array($attribute, [self::VIEW, self::TRACK, self::CREATE, self::EDIT, self::ARCHIVE, self::DELETE, self::MANAGE_TASKS], strict: true)
             && ($subject === null || $subject instanceof Project);
     }
 
@@ -62,9 +71,20 @@ final class ProjectVoter extends Voter
         }
 
         return match ($attribute) {
-            self::VIEW => $this->access->isMember($user),
+            self::VIEW, self::TRACK => $this->access->isMember($user) && $this->canUse($user, $subject instanceof Project ? $subject : null),
             self::MANAGE_TASKS => $this->access->isAdmin($user) || $this->access->managesProject($user, $subject instanceof Project ? $subject : null),
             default => $this->access->isAdmin($user),
         };
+    }
+
+    private function canUse(User $user, ?Project $project): bool
+    {
+        if (! $project instanceof Project || ! $project->isPrivate()) {
+            return true;
+        }
+
+        return $this->access->isAdmin($user)
+            || $this->access->managesProject($user, $project)
+            || $this->members->isMember($user, $project);
     }
 }

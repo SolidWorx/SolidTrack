@@ -31,6 +31,7 @@ use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * @see \App\Tests\Entity\TimeEntryTest
@@ -54,6 +55,10 @@ class TimeEntry implements Stringable, TenantAwareInterface
     #[ORM\ManyToOne(inversedBy: 'timeEntries')]
     #[ORM\JoinColumn(onDelete: 'RESTRICT')]
     private ?Project $project = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(onDelete: 'RESTRICT')]
+    private ?Task $task = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private ?CarbonImmutable $startedAt = null;
@@ -125,6 +130,46 @@ class TimeEntry implements Stringable, TenantAwareInterface
         $this->project = $project;
 
         return $this;
+    }
+
+    public function getTask(): ?Task
+    {
+        return $this->task;
+    }
+
+    public function setTask(?Task $task): static
+    {
+        $this->task = $task;
+
+        return $this;
+    }
+
+    /**
+     * A task is only valid on its own project.
+     */
+    #[Assert\Callback]
+    public function validateTask(ExecutionContextInterface $context): void
+    {
+        if (! $this->task instanceof Task) {
+            return;
+        }
+
+        $taskProject = $this->task->getProject();
+        if (! $this->project instanceof Project) {
+            $context->buildViolation('Choose a project before choosing a task.')
+                ->atPath('task')
+                ->addViolation();
+
+            return;
+        }
+
+        $same = $taskProject instanceof Project
+            && ($taskProject === $this->project || ($taskProject->getId() instanceof Ulid && $taskProject->getId()->equals($this->project->getId())));
+        if (! $same) {
+            $context->buildViolation('This task does not belong to the chosen project.')
+                ->atPath('task')
+                ->addViolation();
+        }
     }
 
     public function getStartedAt(): ?CarbonImmutable
@@ -332,6 +377,10 @@ class TimeEntry implements Stringable, TenantAwareInterface
         $client = $this->project?->getClient();
         if ($client?->isArchived() === true) {
             $names[] = $client->getName() ?? '';
+        }
+
+        if ($this->task?->isArchived() === true) {
+            $names[] = $this->task->getName();
         }
 
         foreach ($this->tags as $tag) {

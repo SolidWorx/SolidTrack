@@ -26,16 +26,14 @@ when@dev:
 when@test:
     monolog:
         handlers:
+            # Only errors reach a handler. The platform's tenant log processor reads the tenant from the
+            # database for every record it processes; for the SQL debug records of a failed statement
+            # that read runs inside the aborted PostgreSQL transaction and hides the real exception.
             main:
-                type: fingers_crossed
-                action_level: error
-                handler: nested
-                excluded_http_codes: [404, 405]
-                channels: ["!event"]
-            nested:
                 type: stream
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
-                level: debug
+                level: error
+                channels: ["!event"]
 
 when@prod:
     monolog:
