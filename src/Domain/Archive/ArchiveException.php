@@ -25,6 +25,21 @@ final class ArchiveException extends RuntimeException
         return new self(sprintf('The %s has %d time entries and cannot be deleted. Archive it instead.', $kind, $usage->entries));
     }
 
+    public static function locked(string $kind): self
+    {
+        return new self(sprintf('The %s has time entries that are locked or invoiced and cannot be deleted.', $kind));
+    }
+
+    public static function clientDeleted(string $client): self
+    {
+        return new self(sprintf('Restore the client %s from the trash before restoring its projects.', $client));
+    }
+
+    public static function projectDeleted(string $project): self
+    {
+        return new self(sprintf('Restore the project %s from the trash before restoring its tasks.', $project));
+    }
+
     public static function clientArchived(string $client): self
     {
         return new self(sprintf('Restore the client %s before restoring its projects.', $client));

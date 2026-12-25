@@ -124,6 +124,14 @@ class WorkspaceSettings implements TenantAwareInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $defaultBillable = true;
 
+    /**
+     * Names of the tasks every new project starts with. Null while none are set.
+     *
+     * @var list<string>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $defaultTasks = null;
+
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $membersSeeOwnAmounts = false;
 
@@ -212,6 +220,34 @@ class WorkspaceSettings implements TenantAwareInterface
     public function setDefaultRateMinor(?int $defaultRateMinor): static
     {
         $this->defaultRateMinor = $defaultRateMinor;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getDefaultTasks(): array
+    {
+        return $this->defaultTasks ?? [];
+    }
+
+    /**
+     * Keeps the names that are not blank, once each, in the order given.
+     *
+     * @param list<string> $names
+     */
+    public function setDefaultTasks(array $names): static
+    {
+        $clean = [];
+        foreach ($names as $name) {
+            $name = trim($name);
+            if ($name !== '' && ! in_array($name, $clean, strict: true)) {
+                $clean[] = $name;
+            }
+        }
+
+        $this->defaultTasks = $clean === [] ? null : $clean;
 
         return $this;
     }

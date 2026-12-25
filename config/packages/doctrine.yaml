@@ -8,7 +8,6 @@ doctrine:
 
         profiling_collect_backtrace: '%kernel.debug%'
         types:
-            datetime_immutable: \Carbon\Doctrine\DateTimeImmutableType
             datetime: \Carbon\Doctrine\DateTimeType
     orm:
         validate_xml_mapping: true

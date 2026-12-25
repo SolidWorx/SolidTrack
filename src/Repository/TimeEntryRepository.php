@@ -17,6 +17,7 @@ use App\Domain\Archive\ItemUsage;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
+use App\Entity\Task;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntryStatus;
@@ -87,6 +88,23 @@ final class TimeEntryRepository extends EntityRepository
         if ($project instanceof Project) {
             $qb->andWhere('p.id = :item')
                 ->setParameter('item', $project->getId(), UlidType::NAME);
+        }
+
+        return $this->usageRows($qb);
+    }
+
+    /**
+     * @return array<string, ItemUsage> keyed by task id
+     */
+    public function usageByTask(?Task $task = null): array
+    {
+        $qb = $this->usageQueryBuilder('k.id')
+            ->join('t.task', 'k')
+            ->groupBy('k.id');
+
+        if ($task instanceof Task) {
+            $qb->andWhere('k.id = :item')
+                ->setParameter('item', $task->getId(), UlidType::NAME);
         }
 
         return $this->usageRows($qb);

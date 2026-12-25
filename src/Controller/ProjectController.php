@@ -15,6 +15,7 @@ namespace App\Controller;
 
 use App\Domain\Archive\ArchiveException;
 use App\Domain\Archive\ArchiveService;
+use App\Domain\Project\ProjectCreator;
 use App\Domain\Report\ReportQuery;
 use App\Entity\Project;
 use App\Entity\User;
@@ -50,14 +51,14 @@ final class ProjectController extends BaseController
 
     #[Route(path: '/new', name: 'app_project_new', methods: ['GET', 'POST'])]
     #[IsGranted(attribute: ProjectVoter::CREATE)]
-    public function new(Request $request, ProjectRepository $projectRepository): Response
+    public function new(Request $request, ProjectCreator $projectCreator): Response
     {
         $project = new Project();
         $form = $this->createForm(ProjectType::class, $project);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $projectRepository->save($project);
+            $projectCreator->create($project);
             $this->addFlash('success', 'Project added successfully');
 
             return $this->redirectToRoute('app_project_index', [], Response::HTTP_SEE_OTHER);

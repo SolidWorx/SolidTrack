@@ -16,9 +16,11 @@ namespace App\Tests\Domain\Seed;
 use App\Domain\Seed\DemoSeedContributor;
 use App\Domain\Seed\DemoWorkspace;
 use App\Domain\Seed\DemoWorkspaceSeeder;
+use App\Domain\Seed\ProjectStructureSeedContributor;
 use App\Entity\Client;
 use App\Entity\Project;
 use App\Entity\Tag;
+use App\Entity\Task;
 use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Enum\TimeEntryStatus;
@@ -56,9 +58,25 @@ final class DemoWorkspaceSeederTest extends KernelTestCase
             $em = $this->em();
 
             $clients = $em->getRepository(Client::class)->findAll();
-            self::assertCount(6, $clients);
-            self::assertCount(2, array_unique(array_map(static fn (Client $c): ?string => $c->getCurrency(), $clients)));
-            self::assertCount(15, $em->getRepository(Project::class)->findAll());
+            self::assertCount(7, $clients);
+            self::assertCount(2, array_unique(array_map(static fn (Client $c): string => $c->getCurrency(), $clients)));
+            $projects = $em->getRepository(Project::class)->findAll();
+            self::assertCount(18, $projects);
+
+            $byName = [];
+            foreach ($projects as $project) {
+                $byName[$project->getName()] = $project;
+            }
+
+            self::assertTrue($byName[ProjectStructureSeedContributor::PRIVATE_PROJECT]->isPrivate());
+            self::assertCount(2, $byName[ProjectStructureSeedContributor::PRIVATE_PROJECT]->getMembers());
+            self::assertTrue($byName[ProjectStructureSeedContributor::INTERNAL_PROJECT]->isInternal());
+            self::assertFalse($byName[ProjectStructureSeedContributor::INTERNAL_PROJECT]->isBillableDefault());
+            self::assertTrue($byName['Old website']->getClient()?->isArchived());
+
+            $tasks = $em->getRepository(Task::class)->findAll();
+            self::assertNotSame([], $tasks);
+            self::assertCount(1, array_filter($tasks, static fn (Task $task): bool => $task->isArchived()));
             self::assertCount(8, $em->getRepository(Tag::class)->findAll());
 
             $entries = $em->getRepository(TimeEntry::class)->findAll();

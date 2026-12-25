@@ -14,17 +14,24 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Domain\Rate\DefaultCurrency;
+use App\Entity\Concern\RoundingOverride;
 use App\Enum\ProjectStatus;
+use App\Enum\ProjectVisibility;
 use App\Repository\ProjectRepository;
+use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use InvalidArgumentException;
+use SolidWorx\Platform\PlatformBundle\Attributes\Trashable;
 use SolidWorx\Platform\PlatformBundle\Money\Currency;
 use SolidWorx\Platform\PlatformBundle\Money\Money;
+use SolidWorx\Platform\PlatformBundle\SoftDelete\SoftDeletableInterface;
+use SolidWorx\Platform\PlatformBundle\SoftDelete\SoftDeletableTrait;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareInterface;
 use SolidWorx\Platform\PlatformBundle\Tenant\TenantAwareTrait;
+use SortDirection;
 use Stringable;
 use Symfony\Bridge\Doctrine\IdGenerator\UlidGenerator;
 use Symfony\Bridge\Doctrine\Types\UlidType;
@@ -36,9 +43,14 @@ use function sprintf;
 #[ORM\Entity(repositoryClass: ProjectRepository::class)]
 #[ORM\Table(name: self::TABLE_NAME)]
 #[ORM\UniqueConstraint(columns: ['tenant_id', 'client_id', 'name'])]
-#[UniqueEntity(fields: ['client', 'name'], message: 'A project with this name already exists for this client.')]
-class Project implements Stringable, TenantAwareInterface
+#[ORM\UniqueConstraint(columns: ['tenant_id', 'code'])]
+#[UniqueEntity(fields: ['client', 'name'], message: 'A project with this name already exists for this client.', ignoreNull: false)]
+#[UniqueEntity(fields: ['code'], message: 'A project with this code already exists.', ignoreNull: true)]
+#[Trashable(label: 'Projects', icon: 'tabler:briefcase')]
+class Project implements Stringable, TenantAwareInterface, SoftDeletableInterface
 {
+    use RoundingOverride;
+    use SoftDeletableTrait;
     use TenantAwareTrait;
 
     public const string TABLE_NAME = 'projects';
@@ -51,11 +63,16 @@ class Project implements Stringable, TenantAwareInterface
     #[ORM\CustomIdGenerator(class: UlidGenerator::class)]
     private Ulid $id;
 
+    /**
+     * The client the work is for. A project without one is an internal project.
+     */
     #[ORM\ManyToOne(inversedBy: 'projects')]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'RESTRICT')]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'RESTRICT')]
     private ?Client $client = null;
 
     #[ORM\Column()]
+    #[Assert\NotBlank]
+    #[Assert\Length(max: 255)]
     private string $name = '';
 
     /**
@@ -72,15 +89,50 @@ class Project implements Stringable, TenantAwareInterface
     #[ORM\Column(length: 20, enumType: ProjectStatus::class, options: ['default' => 'active'])]
     private ProjectStatus $status = ProjectStatus::Active;
 
+    #[ORM\Column(length: 32, nullable: true)]
+    #[Assert\Length(max: 32)]
+    private ?string $code = null;
+
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $description = null;
+
+    #[ORM\Column(length: 20, enumType: ProjectVisibility::class, options: ['default' => 'public'])]
+    private ProjectVisibility $visibility = ProjectVisibility::Public;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $billableDefault = true;
+
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $startsOn = null;
+
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    #[Assert\GreaterThanOrEqual(propertyPath: 'startsOn', message: 'The due date cannot be before the start date.')]
+    private ?DateTimeImmutable $dueOn = null;
+
     /**
      * @var Collection<int, TimeEntry>
      */
     #[ORM\OneToMany(targetEntity: TimeEntry::class, mappedBy: 'project')]
     private Collection $timeEntries;
 
+    /**
+     * @var Collection<int, Task>
+     */
+    #[ORM\OneToMany(targetEntity: Task::class, mappedBy: 'project')]
+    #[ORM\OrderBy(value: ['position' => SortDirection::Ascending, 'name' => SortDirection::Ascending])]
+    private Collection $tasks;
+
+    /**
+     * @var Collection<int, ProjectMember>
+     */
+    #[ORM\OneToMany(targetEntity: ProjectMember::class, mappedBy: 'project')]
+    private Collection $members;
+
     public function __construct()
     {
         $this->timeEntries = new ArrayCollection();
+        $this->tasks = new ArrayCollection();
+        $this->members = new ArrayCollection();
     }
 
     public function getId(): ?Ulid
@@ -143,9 +195,11 @@ class Project implements Stringable, TenantAwareInterface
         return $this->name;
     }
 
-    public function setName(string $name): void
+    public function setName(string $name): static
     {
         $this->name = $name;
+
+        return $this;
     }
 
     public function getColor(): string
@@ -158,6 +212,104 @@ class Project implements Stringable, TenantAwareInterface
         $this->color = $color;
 
         return $this;
+    }
+
+    public function isInternal(): bool
+    {
+        return ! $this->client instanceof Client;
+    }
+
+    public function getCode(): ?string
+    {
+        return $this->code;
+    }
+
+    public function setCode(?string $code): static
+    {
+        $this->code = $code === null || trim($code) === '' ? null : trim($code);
+
+        return $this;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function setDescription(?string $description): static
+    {
+        $this->description = $description;
+
+        return $this;
+    }
+
+    public function getVisibility(): ProjectVisibility
+    {
+        return $this->visibility;
+    }
+
+    public function setVisibility(ProjectVisibility $visibility): static
+    {
+        $this->visibility = $visibility;
+
+        return $this;
+    }
+
+    public function isPrivate(): bool
+    {
+        return $this->visibility === ProjectVisibility::Private;
+    }
+
+    public function isBillableDefault(): bool
+    {
+        return $this->billableDefault;
+    }
+
+    public function setBillableDefault(bool $billableDefault): static
+    {
+        $this->billableDefault = $billableDefault;
+
+        return $this;
+    }
+
+    public function getStartsOn(): ?DateTimeImmutable
+    {
+        return $this->startsOn;
+    }
+
+    public function setStartsOn(?DateTimeImmutable $startsOn): static
+    {
+        $this->startsOn = $startsOn;
+
+        return $this;
+    }
+
+    public function getDueOn(): ?DateTimeImmutable
+    {
+        return $this->dueOn;
+    }
+
+    public function setDueOn(?DateTimeImmutable $dueOn): static
+    {
+        $this->dueOn = $dueOn;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, Task>
+     */
+    public function getTasks(): Collection
+    {
+        return $this->tasks;
+    }
+
+    /**
+     * @return Collection<int, ProjectMember>
+     */
+    public function getMembers(): Collection
+    {
+        return $this->members;
     }
 
     public function getStatus(): ProjectStatus

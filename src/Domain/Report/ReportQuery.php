@@ -462,9 +462,9 @@ final readonly class ReportQuery
     private static function time(mixed $value): ?CarbonImmutable
     {
         return match (true) {
-            $value instanceof DateTimeInterface => CarbonImmutable::instance($value),
-            // Stored times are UTC; a bare string from the driver carries no zone of its own.
-            is_string($value) && $value !== '' => CarbonImmutable::parse($value, 'UTC'),
+            $value instanceof DateTimeInterface => CarbonImmutable::instance($value)->utc(),
+            // Stored times are UTC; a bare string from the driver carries no zone of its own, or the offset of the session.
+            is_string($value) && $value !== '' => CarbonImmutable::parse($value, 'UTC')->utc(),
             default => null,
         };
     }

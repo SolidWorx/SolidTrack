@@ -66,4 +66,27 @@ final class ClientRepository extends EntityRepository
 
         return $qb->where($qb->expr()->orX(...$conditions));
     }
+
+    /**
+     * The soft-deleted rows of the workspace in scope, newest first.
+     *
+     * @return list<Client>
+     */
+    public function trashed(): array
+    {
+        $result = $this->onlyTrashed('c')
+            ->orderBy('c.deletedAt', SortDirection::Descending)
+            ->getQuery()
+            ->getResult();
+
+        return $this->onlyClients($result);
+    }
+
+    /**
+     * @return list<Client>
+     */
+    private function onlyClients(mixed $rows): array
+    {
+        return is_array($rows) ? array_values(array_filter($rows, static fn (mixed $row): bool => $row instanceof Client)) : [];
+    }
 }

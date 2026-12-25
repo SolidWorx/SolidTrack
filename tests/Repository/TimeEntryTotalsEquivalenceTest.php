@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace App\Tests\Repository;
 
 use App\Domain\Rate\AmountCalculator;
+use App\Domain\Rate\DefaultCurrency;
 use App\Domain\Rate\RateBucket;
 use App\Domain\Report\ReportQuery;
 use App\Domain\Seed\DemoWorkspaceSeeder;
@@ -264,7 +265,7 @@ final class TimeEntryTotalsEquivalenceTest extends WorkspaceTestCase
     {
         $client = new Client();
         $client->setName($name)
-            ->setCurrency($currency);
+            ->setCurrency($currency ?? DefaultCurrency::CODE);
         $this->em->persist($client);
 
         return $client;

@@ -10,6 +10,7 @@ platform:
   doctrine:
     types:
       enable_utc_date: true
+      utc_date_class: Carbon\CarbonImmutable
 
   models:
     user: App\Entity\User
